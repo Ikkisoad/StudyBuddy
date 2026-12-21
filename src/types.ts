@@ -10,13 +10,17 @@ export type LibrarySort = 'recent' | 'title' | 'progress' | 'added';
 
 export type LibraryLayout = 'grid' | 'list';
 
+export type DocumentSourceType = 'pdf' | 'images';
+
 export interface PdfMeta {
   id: string;
   title: string;
-  /** Original filename as imported */
+  /** Original filename or folder name as imported */
   fileName: string;
   /** Raw title extracted from PDF metadata, if any */
   pdfInfoTitle?: string;
+  /** Defaults to 'pdf' for backward compatibility with existing records */
+  sourceType?: DocumentSourceType;
   fileSize: number;
   pageCount: number;
   /** 1-indexed page where the user last stopped */

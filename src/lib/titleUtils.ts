@@ -16,7 +16,7 @@ const GENERIC_TITLES = new Set([
 ]);
 
 /**
- * Turns a PDF filename like "genki_1-3rd_edition_workbook.pdf" into a readable title.
+ * Turns a PDF filename like "genki_1-3rd_edition_workbook.pdf" or folder name like "yotsuba_vol_01" into a readable title.
  */
 export function cleanFileNameToTitle(fileName: string): string {
   const withoutExt = fileName.replace(/\.pdf$/i, '');
@@ -26,7 +26,7 @@ export function cleanFileNameToTitle(fileName: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 
-  return spaced || 'Untitled PDF';
+  return spaced || 'Untitled';
 }
 
 /**

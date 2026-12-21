@@ -51,6 +51,67 @@ interface ReaderViewProps {
 
 const MAX_HISTORY = 50;
 
+function useToolColor(tool: 'pen' | 'highlighter' | 'text', defaultColor: string) {
+  const storageKey = `studybuddy.tool-color.${tool}`;
+  const [color, setColor] = useState(() => {
+    try {
+      const savedColor = window.localStorage.getItem(storageKey);
+      if (savedColor && /^#[0-9a-f]{6}$/i.test(savedColor)) {
+        return savedColor.toLowerCase();
+      }
+    } catch {
+      // The picker still works when browser storage is unavailable.
+    }
+    return defaultColor;
+  });
+
+  const changeColor = (nextColor: string) => {
+    setColor(nextColor);
+    try {
+      window.localStorage.setItem(storageKey, nextColor);
+    } catch {
+      // Keep the selected color for this reader session.
+    }
+  };
+
+  return [color, changeColor] as const;
+}
+
+interface ToolColorPickerProps {
+  label: string;
+  color: string;
+  onChange: (color: string) => void;
+}
+
+function ToolColorPicker({ label, color, onChange }: ToolColorPickerProps) {
+  const title = `Choose ${label.toLowerCase()} color (${color.toUpperCase()})`;
+
+  return (
+    <div className="flex items-center gap-1.5" role="group" aria-label={`${label} color`}>
+      <label
+        title={title}
+        className="relative h-8 px-2.5 rounded-lg bg-paper border border-border-warm hover:border-border-strong inline-flex items-center gap-2 transition-colors cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-hanko has-[:focus-visible]:ring-offset-1 has-[:focus-visible]:ring-offset-[#0a0a0a]"
+      >
+        <span
+          className="w-4 h-4 rounded-full shrink-0 ring-1 ring-white/30"
+          style={{ backgroundColor: color }}
+        />
+        <span className="text-[11px] font-mono font-medium text-ink-muted uppercase tabular-nums hidden sm:inline">
+          {color}
+        </span>
+        <input
+          type="color"
+          value={color}
+          onChange={(e) => onChange(e.target.value)}
+          title={title}
+          aria-label={`${label} color picker`}
+          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        />
+      </label>
+    </div>
+  );
+}
+
 export const ReaderView: React.FC<ReaderViewProps> = ({
   pdf,
   onBack,
@@ -74,11 +135,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   // Tool state
   const [tool, setTool] = useState<ToolType>('pen');
-  const [penColor, setPenColor] = useState(PEN_COLORS[1].color); // Vermilion default feels great for Japanese study!
+  const [penColor, setPenColor] = useToolColor('pen', PEN_COLORS[1].color);
   const [penWidth, setPenWidth] = useState(PEN_WIDTHS[1].value);
-  const [highlighterColor, setHighlighterColor] = useState(HIGHLIGHTER_COLORS[0].color);
+  const [highlighterColor, setHighlighterColor] = useToolColor('highlighter', HIGHLIGHTER_COLORS[0].color);
   const [highlighterWidth, setHighlighterWidth] = useState(HIGHLIGHTER_WIDTHS[1].value);
-  const [textColor, setTextColor] = useState(PEN_COLORS[0].color);
+  const [textColor, setTextColor] = useToolColor('text', PEN_COLORS[0].color);
   const [textFontSize, setTextFontSize] = useState(0.022);
 
   // View state
@@ -955,28 +1016,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         <div className="flex items-center gap-3 shrink-0">
           {tool === 'pen' && (
             <>
-              <div className="flex items-center gap-1.5" role="group" aria-label="Pen color">
-                <label
-                  title={`Choose pen color (${penColor.toUpperCase()})`}
-                  className="relative h-8 px-2.5 rounded-lg bg-paper border border-border-warm hover:border-border-strong inline-flex items-center gap-2 transition-colors cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-hanko has-[:focus-visible]:ring-offset-1 has-[:focus-visible]:ring-offset-[#0a0a0a]"
-                >
-                  <span
-                    className="w-4 h-4 rounded-full shrink-0 ring-1 ring-white/30"
-                    style={{ backgroundColor: penColor }}
-                  />
-                  <span className="text-[11px] font-mono font-medium text-ink-muted uppercase tabular-nums hidden sm:inline">
-                    {penColor}
-                  </span>
-                  <input
-                    type="color"
-                    value={penColor}
-                    onChange={(e) => setPenColor(e.target.value)}
-                    title={`Choose pen color (${penColor.toUpperCase()})`}
-                    aria-label="Pen color picker"
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                  />
-                </label>
-              </div>
+              <ToolColorPicker label="Pen" color={penColor} onChange={setPenColor} />
               <div className="h-5 w-px bg-border-warm" />
               <div className="flex items-center gap-1" role="group" aria-label="Pen width">
                 {PEN_WIDTHS.map((w) => {
@@ -1009,24 +1049,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
           {tool === 'highlighter' && (
             <>
-              <div className="flex items-center gap-1.5" role="group" aria-label="Highlighter color">
-                {HIGHLIGHTER_COLORS.map((c) => {
-                  const active = highlighterColor === c.color;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setHighlighterColor(c.color)}
-                      title={c.label}
-                      aria-label={`Highlighter color ${c.label}`}
-                      className={`w-6 h-6 rounded-full transition-transform cursor-pointer ring-1 ring-white/25 ${
-                        active ? 'ring-2 ring-offset-2 ring-offset-[#0a0a0a] ring-hanko scale-105' : 'hover:scale-110'
-                      }`}
-                      style={{ backgroundColor: c.color }}
-                    />
-                  );
-                })}
-              </div>
+              <ToolColorPicker label="Highlighter" color={highlighterColor} onChange={setHighlighterColor} />
               <div className="h-5 w-px bg-border-warm" />
               <div className="flex items-center gap-1" role="group" aria-label="Highlighter width">
                 {HIGHLIGHTER_WIDTHS.map((w) => {
@@ -1059,24 +1082,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
           {tool === 'text' && (
             <>
-              <div className="flex items-center gap-1.5" role="group" aria-label="Text color">
-                {PEN_COLORS.map((c) => {
-                  const active = textColor === c.color;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setTextColor(c.color)}
-                      title={c.label}
-                      aria-label={`Text color ${c.label}`}
-                      className={`w-6 h-6 rounded-full transition-transform cursor-pointer ring-1 ring-white/25 ${
-                        active ? 'ring-2 ring-offset-2 ring-offset-[#0a0a0a] ring-hanko scale-105' : 'hover:scale-110'
-                      }`}
-                      style={{ backgroundColor: c.color }}
-                    />
-                  );
-                })}
-              </div>
+              <ToolColorPicker label="Text note" color={textColor} onChange={setTextColor} />
               <div className="h-5 w-px bg-border-warm" />
               <div className="inline-flex items-center gap-0.5 bg-paper border border-border-warm rounded-lg p-0.5">
                 {[

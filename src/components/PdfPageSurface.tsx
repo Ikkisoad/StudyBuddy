@@ -268,6 +268,8 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
 
     if (tool === 'text') {
       if (!annotationsVisible) return;
+      // Keep the canvas press from blurring the textarea as it autofocuses.
+      e.preventDefault();
       const pt = getNormalizedPoint(e);
       const id = createId();
       const now = Date.now();
