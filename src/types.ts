@@ -12,6 +12,11 @@ export type LibraryLayout = 'grid' | 'list';
 
 export type DocumentSourceType = 'pdf' | 'images';
 
+export interface HomeworkPage {
+  page: number;
+  done: boolean;
+}
+
 export interface PdfMeta {
   id: string;
   title: string;
@@ -29,6 +34,7 @@ export interface PdfMeta {
   maxPageReached: number;
   /** Array of 1-indexed bookmarked page numbers */
   bookmarks: number[];
+  homeworkPages?: HomeworkPage[];
   /** Number of pages that currently have at least one annotation */
   annotatedPages: number[];
   /** Optional short study note or category tag */
@@ -77,11 +83,14 @@ export interface TextAnnotation {
 
 export type Annotation = StrokeAnnotation | TextAnnotation;
 
+/** PDF pages are numbered from 1. An answer sheet uses the matching page number with a prefix. */
+export type AnnotationPage = number | `answer:${number}`;
+
 export interface PageAnnotationsRecord {
   /** Composite key: `${pdfId}:${pageNumber}` */
   key: string;
   pdfId: string;
-  pageNumber: number;
+  pageNumber: AnnotationPage;
   annotations: Annotation[];
   updatedAt: number;
 }

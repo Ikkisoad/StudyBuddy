@@ -136,6 +136,86 @@ body,
   cursor: cell;
 }
 
+.geo-avatar {
+  --sprite-size: clamp(5rem, 23dvh, 9rem);
+  position: relative;
+  width: calc(var(--sprite-size) * .55);
+  height: var(--sprite-size);
+}
+
+.geo-avatar .geo-sprite {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  width: var(--sprite-size);
+  translate: -50% 0;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 75%));
+}
+
+.geo-sprite {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transform-origin: center bottom;
+}
+
+.geo-sprite img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.geo-sprite-blink {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .geo-sprite[data-pose="reading"] { animation: geo-reading 5s ease-in-out infinite; }
+  .geo-sprite[data-pose="reading"] .geo-sprite-main { animation: geo-open-frame 7s step-end infinite; }
+  .geo-sprite-blink { animation: geo-blink-frame 7s step-end infinite; }
+  .geo-sprite[data-pose="away"] { animation: geo-stopwatch 450ms ease-out; }
+  .geo-sprite[data-pose="page"] { animation: geo-fist-pump 440ms ease-out; }
+  .geo-sprite[data-pose="list"] { animation: geo-homework-cheer 650ms ease-out; }
+}
+
+@keyframes geo-reading {
+  0%, 100% { transform: rotate(0); }
+  50% { transform: rotate(-.85deg) scaleY(1.013); }
+}
+
+@keyframes geo-open-frame {
+  0%, 73%, 100% { opacity: 1; }
+  71% { opacity: 0; }
+}
+
+@keyframes geo-blink-frame {
+  0%, 73%, 100% { opacity: 0; }
+  71% { opacity: 1; }
+}
+
+@keyframes geo-stopwatch {
+  0% { transform: rotate(0); }
+  45% { transform: rotate(-4deg); }
+  100% { transform: rotate(0); }
+}
+
+@keyframes geo-fist-pump {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-5%); }
+}
+
+@keyframes geo-homework-cheer {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  17% { transform: scaleY(.92); }
+  50% { transform: translateY(-11%) scaleY(1.025); }
+  82% { transform: scaleY(.96); }
+}
+
 .cursor-text-tool {
   cursor: text;
 }

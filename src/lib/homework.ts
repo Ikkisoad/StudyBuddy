@@ -1,0 +1,51 @@
+import type { HomeworkPage } from '../types';
+
+export interface HomeworkReaction {
+  kind: 'page' | 'list';
+  sequence: number;
+}
+
+export type HomeworkChange =
+  | { type: 'add'; pages: number[] }
+  | { type: 'remove'; page: number }
+  | { type: 'set-done'; page: number; done: boolean };
+
+export function parseHomeworkPages(expression: string, pageCount: number): number[] {
+  const pages = new Set<number>();
+
+  for (const part of expression.split(',')) {
+    const match = /^(\d+)(?:\s*[-–—]\s*(\d+))?$/.exec(part.trim());
+    if (!match) throw new Error('Enter page numbers or ranges, like 3, 7–10, 14.');
+
+    const first = Number(match[1]);
+    const last = Number(match[2] ?? match[1]);
+    if (first < 1 || last > pageCount || last < first) {
+      throw new Error(`Use page numbers between 1 and ${pageCount}, with ranges in ascending order.`);
+    }
+    for (let page = first; page <= last; page++) pages.add(page);
+  }
+
+  return [...pages].sort((a, b) => a - b);
+}
+
+export function changeHomeworkPages(
+  previous: HomeworkPage[],
+  change: HomeworkChange,
+  pageCount: number,
+): HomeworkPage[] {
+  switch (change.type) {
+    case 'add': {
+      const byPage = new Map(previous.map((item) => [item.page, item]));
+      for (const page of change.pages) {
+        if (Number.isInteger(page) && page >= 1 && page <= pageCount && !byPage.has(page)) {
+          byPage.set(page, { page, done: false });
+        }
+      }
+      return [...byPage.values()].sort((a, b) => a.page - b.page);
+    }
+    case 'remove':
+      return previous.filter((item) => item.page !== change.page);
+    case 'set-done':
+      return previous.map((item) => item.page === change.page ? { ...item, done: change.done } : item);
+  }
+}

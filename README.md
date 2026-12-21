@@ -8,6 +8,7 @@ A local-first web app for studying Japanese through PDFs. Read textbooks and wor
 - **Editable Titles** — Rename any PDF inline directly on its library card (double-click or click the pencil icon) or inside the reader toolbar.
 - **Automatic Last-Page Tracking** — Remembers the exact page where you stopped for each PDF (in both single-page and continuous scroll modes) and resumes straight there when reopened.
 - **Write & Scribble Over PDFs** — Smooth pressure-sensitive **Pen**, translucent multiply **Highlighter**, draggable **Text Notes** (with full Japanese IME support), and a drag **Eraser**, plus per-page Undo/Redo and an ink visibility toggle for self-testing.
+- **Answer Sheets** — Open **Answers** in the reader to use the same annotation tools on a blank sheet for the current PDF page. Answers save automatically and are included in study backups.
 - **Text Copying & Study Aids** — Switch to **Read / Copy** (`V`) to select and copy Japanese text, bookmark tricky pages, jump via thumbnail/marks sidebar, and export annotated pages as PNG.
 - **Private Local Storage + Backup** — PDFs, page progress, titles, bookmarks, and annotations are stored locally in your browser via IndexedDB (works offline). Export/restore study records and annotations as JSON anytime.
 

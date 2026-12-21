@@ -1,15 +1,20 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GeovannaCompanion } from './components/GeovannaCompanion';
+import { HomeworkDialog } from './components/HomeworkDialog';
 import { LibraryView } from './components/LibraryView';
-import { ReaderView } from './components/ReaderView';
+import { ReaderView, type HomeworkPageRequest, type ReaderNavigation } from './components/ReaderView';
+import { useGeovannaPreferences } from './hooks/useGeovannaPreferences';
 import {
   deletePdf,
   exportStudyBackup,
   importStudyBackup,
   listPdfs,
   saveNewPdf,
+  updateHomework,
   updatePdfMeta,
 } from './lib/db';
 import { createId } from './lib/format';
+import type { HomeworkChange, HomeworkReaction } from './lib/homework';
 import { extractPdfImportInfo } from './lib/pdf';
 import type { PdfMeta, StudyBackup } from './types';
 
@@ -18,8 +23,20 @@ export const App: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
   const [importStatus, setImportStatus] = useState<string | undefined>();
-  const [activePdfId, setActivePdfId] = useState<string | null>(null);
+  const [readerLocation, setReaderLocation] = useState<{ pdfId: string; request?: HomeworkPageRequest } | null>(null);
+  const [homeworkOpen, setHomeworkOpen] = useState(false);
+  const [homeworkReaction, setHomeworkReaction] = useState<HomeworkReaction | null>(null);
+  const [geovannaPreferences, updateGeovannaPreferences] = useGeovannaPreferences();
+  const [geovannaQuiet, setGeovannaQuiet] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const readerNavigation = useRef<ReaderNavigation>(null);
+  const activePdf = pdfs.find((pdf) => pdf.id === readerLocation?.pdfId);
+  const homeworkGroups = useMemo(() => pdfs
+    .filter((pdf) => pdf.homeworkPages?.length)
+    .sort((a, b) => a.addedAt - b.addedAt), [pdfs]);
+  const unfinished = homeworkGroups.reduce(
+    (count, pdf) => count + (pdf.homeworkPages?.filter((item) => !item.done).length ?? 0), 0,
+  );
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -30,6 +47,12 @@ export const App: React.FC = () => {
     const t = window.setTimeout(() => setToast(null), 2800);
     return () => window.clearTimeout(t);
   }, [toast]);
+
+  useEffect(() => {
+    if (!homeworkReaction) return;
+    const timeout = window.setTimeout(() => setHomeworkReaction(null), 2800);
+    return () => window.clearTimeout(timeout);
+  }, [homeworkReaction]);
 
   const refreshLibrary = useCallback(async () => {
     try {
@@ -113,7 +136,7 @@ export const App: React.FC = () => {
     async (id: string, title: string) => {
       const updated = await updatePdfMeta(id, { title });
       if (updated) {
-        setPdfs((prev) => prev.map((p) => (p.id === id ? updated : p)));
+        setPdfs((prev) => prev.map((p) => (p.id === id ? { ...p, title: updated.title } : p)));
       }
     },
     []
@@ -123,17 +146,57 @@ export const App: React.FC = () => {
     async (id: string) => {
       await deletePdf(id);
       setPdfs((prev) => prev.filter((p) => p.id !== id));
-      if (activePdfId === id) {
-        setActivePdfId(null);
-      }
+      setReaderLocation((current) => current?.pdfId === id ? null : current);
       showToast('Removed PDF from library.');
     },
-    [activePdfId, showToast]
+    [showToast]
   );
 
   const handleMetaUpdated = useCallback((updated: PdfMeta) => {
-    setPdfs((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    setPdfs((prev) => prev.map((p) => p.id === updated.id
+      ? { ...updated, homeworkPages: p.homeworkPages }
+      : p));
   }, []);
+
+  const openHomework = () => {
+    setHomeworkReaction(null);
+    setHomeworkOpen(true);
+  };
+
+  const handleHomeworkChange = async (pdfId: string, change: HomeworkChange) => {
+    try {
+      const result = await updateHomework(pdfId, change);
+      if (!result) return false;
+      setPdfs((previous) => previous.map((pdf) => pdf.id === pdfId ? { ...pdf, homeworkPages: result.homeworkPages } : pdf));
+      if (result.newlyCompleted) {
+        const hasUnfinished = result.homeworkPages.some((item) => !item.done) ||
+          homeworkGroups.some((pdf) => pdf.id !== pdfId && pdf.homeworkPages?.some((item) => !item.done));
+        setHomeworkReaction((previous) => ({
+          kind: hasUnfinished ? 'page' : 'list',
+          sequence: (previous?.sequence ?? 0) + 1,
+        }));
+      } else {
+        setHomeworkReaction(null);
+      }
+      return true;
+    } catch (error) {
+      console.error('Failed to save homework', error);
+      return false;
+    }
+  };
+
+  const saveCurrentHomeworkPage = async (pdfId: string, page: number) => {
+    const saved = await handleHomeworkChange(pdfId, { type: 'add', pages: [page] });
+    showToast(saved ? `Page ${page} saved to homework.` : 'Could not save the page to homework.');
+  };
+
+  const openHomeworkPage = async (pdfId: string, page: number) => {
+    if (readerLocation?.pdfId !== pdfId && readerNavigation.current &&
+        !(await readerNavigation.current.prepareToLeave())) return false;
+    setReaderLocation({ pdfId, request: { page } });
+    setHomeworkOpen(false);
+    return true;
+  };
 
   const handleExportBackup = useCallback(async () => {
     try {
@@ -171,14 +234,17 @@ export const App: React.FC = () => {
     [refreshLibrary, showToast]
   );
 
-  const activePdf = activePdfId ? pdfs.find((p) => p.id === activePdfId) : undefined;
-
   return (
     <>
       {activePdf ? (
         <ReaderView
+          key={activePdf.id}
           pdf={activePdf}
-          onBack={() => setActivePdfId(null)}
+          homeworkPageRequest={readerLocation?.request}
+          navigationRef={readerNavigation}
+          onSaveHomeworkPage={(pdfId, page) => void saveCurrentHomeworkPage(pdfId, page)}
+          onOpenHomework={openHomework}
+          onBack={() => setReaderLocation(null)}
           onMetaUpdated={handleMetaUpdated}
           onNotify={showToast}
         />
@@ -189,11 +255,34 @@ export const App: React.FC = () => {
           importing={importing}
           importStatus={importStatus}
           onImportFiles={handleImportFiles}
-          onOpenPdf={(id) => setActivePdfId(id)}
+          onOpenPdf={(pdfId) => setReaderLocation({ pdfId })}
           onRenamePdf={handleRenamePdf}
           onDeletePdf={handleDeletePdf}
           onExportBackup={handleExportBackup}
           onImportBackup={handleImportBackup}
+        />
+      )}
+
+      <GeovannaCompanion
+        unfinished={unfinished}
+        reaction={homeworkOpen ? null : homeworkReaction}
+        preferences={geovannaPreferences}
+        onPreferencesChange={updateGeovannaPreferences}
+        quiet={geovannaQuiet}
+        onQuietChange={setGeovannaQuiet}
+        onOpenHomework={openHomework}
+        onNotify={showToast}
+      />
+      {homeworkOpen && (
+        <HomeworkDialog
+          pdfs={pdfs}
+          groups={homeworkGroups}
+          activePdfId={activePdf?.id}
+          reaction={homeworkReaction}
+          showGeovanna={!geovannaPreferences.hidden && !geovannaQuiet}
+          onChange={handleHomeworkChange}
+          onOpenPage={openHomeworkPage}
+          onDismiss={() => setHomeworkOpen(false)}
         />
       )}
 

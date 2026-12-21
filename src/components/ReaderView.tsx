@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
   ChevronLeft,
   ChevronRight,
+  ClipboardPlus,
   Eraser,
   Eye,
   EyeOff,
@@ -12,6 +13,7 @@ import {
   Maximize2,
   MousePointer2,
   PanelLeft,
+  PanelRight,
   PenLine,
   Redo2,
   Rows3,
@@ -19,15 +21,16 @@ import {
   Trash2,
   Type,
   Undo2,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import type { Annotation, PdfMeta, ToolType, ViewMode, ZoomMode } from '../types';
+import type { Annotation, AnnotationPage, PdfMeta, ToolType, ViewMode, ZoomMode } from '../types';
 import {
   getAllAnnotationsForPdf,
   getPdfFile,
-  savePageAnnotations,
+  saveAnnotations,
   updatePdfMeta,
 } from '../lib/db';
 import {
@@ -42,14 +45,27 @@ import { EditableTitle } from './EditableTitle';
 import { PdfPageSurface } from './PdfPageSurface';
 import { ReaderSidebar } from './ReaderSidebar';
 
+export interface HomeworkPageRequest {
+  page: number;
+}
+
+export interface ReaderNavigation {
+  prepareToLeave: () => Promise<boolean>;
+}
+
 interface ReaderViewProps {
   pdf: PdfMeta;
+  homeworkPageRequest?: HomeworkPageRequest;
+  navigationRef: React.Ref<ReaderNavigation>;
+  onSaveHomeworkPage: (pdfId: string, page: number) => void;
+  onOpenHomework: () => void;
   onBack: () => void;
   onMetaUpdated: (updated: PdfMeta) => void;
   onNotify: (msg: string) => void;
 }
 
 const MAX_HISTORY = 50;
+const EMPTY_ANNOTATIONS: Annotation[] = [];
 
 function useToolColor(tool: 'pen' | 'highlighter' | 'text', defaultColor: string) {
   const storageKey = `studybuddy.tool-color.${tool}`;
@@ -114,6 +130,10 @@ function ToolColorPicker({ label, color, onChange }: ToolColorPickerProps) {
 
 export const ReaderView: React.FC<ReaderViewProps> = ({
   pdf,
+  homeworkPageRequest,
+  navigationRef,
+  onSaveHomeworkPage,
+  onOpenHomework,
   onBack,
   onMetaUpdated,
   onNotify,
@@ -122,14 +142,16 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const [currentPage, setCurrentPage] = useState(Math.max(1, Math.min(pdf.lastPage || 1, pdf.pageCount || 1)));
-  const [pageInput, setPageInput] = useState(String(Math.max(1, Math.min(pdf.lastPage || 1, pdf.pageCount || 1))));
+  const initialPageRef = useRef(homeworkPageRequest?.page ?? (pdf.lastPage || 1));
+  const handledHomeworkRequest = useRef(homeworkPageRequest);
+  const initialPage = Math.max(1, Math.min(initialPageRef.current, pdf.pageCount || 1));
+  const [currentPage, setCurrentPage] = useState(initialPage);
+  const [pageInput, setPageInput] = useState(String(initialPage));
   const [pageAspects, setPageAspects] = useState<number[]>([]);
   const [naturalPageWidth, setNaturalPageWidth] = useState<number>(612);
 
   const [bookmarks, setBookmarks] = useState<number[]>(pdf.bookmarks ?? []);
-  const [annotatedPages, setAnnotatedPages] = useState<number[]>(pdf.annotatedPages ?? []);
-  const [annotationsByPage, setAnnotationsByPage] = useState<Map<number, Annotation[]>>(new Map());
+  const [annotationsByPage, setAnnotationsByPage] = useState<Map<AnnotationPage, Annotation[]>>(new Map());
   const [annotationsVisible, setAnnotationsVisible] = useState(true);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
 
@@ -144,6 +166,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   // View state
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [answersOpen, setAnswersOpen] = useState(false);
+  const [answersActive, setAnswersActive] = useState(false);
+  const [answerWidth, setAnswerWidth] = useState(360);
   const [viewMode, setViewMode] = useState<ViewMode>('single');
   const [zoomMode, setZoomMode] = useState<ZoomMode>('fit-width');
   const [customZoom, setCustomZoom] = useState<number>(1.0);
@@ -154,11 +179,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   // Refs
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const answerScrollRef = useRef<HTMLDivElement>(null);
+  const answersButtonRef = useRef<HTMLButtonElement>(null);
   const pageCanvasesRef = useRef<Map<number, HTMLCanvasElement>>(new Map());
-  const historyRef = useRef<Map<number, { past: Annotation[][]; future: Annotation[][] }>>(new Map());
-  const [, bumpHistoryVersion] = useState(0);
+  const annotationsRef = useRef(annotationsByPage);
+  const historyRef = useRef(new Map<AnnotationPage, { past: Annotation[][]; future: Annotation[][] }>());
+  const editStartRef = useRef(new Map<AnnotationPage, Annotation[]>());
 
-  const pendingSavesRef = useRef<Map<number, Annotation[]>>(new Map());
+  const pendingSavesRef = useRef(new Map<AnnotationPage, Annotation[]>());
   const saveTimerRef = useRef<number | null>(null);
   const metaSaveTimerRef = useRef<number | null>(null);
   const latestMetaRef = useRef<PdfMeta>(pdf);
@@ -176,24 +204,24 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
-    const entries = Array.from(pendingSavesRef.current.entries());
-    if (entries.length === 0) return;
-    pendingSavesRef.current.clear();
+    const entries = new Map(pendingSavesRef.current);
+    if (entries.size === 0) return;
 
     setSaveState('saving');
-    let lastAnnotatedList = latestMetaRef.current.annotatedPages ?? [];
     try {
-      for (const [pageNum, list] of entries) {
-        lastAnnotatedList = await savePageAnnotations(pdf.id, pageNum, list);
+      const annotatedPages = await saveAnnotations(pdf.id, entries);
+      for (const [page, saved] of entries) {
+        if (pendingSavesRef.current.get(page) === saved) pendingSavesRef.current.delete(page);
       }
-      setAnnotatedPages(lastAnnotatedList);
-      onMetaUpdated({ ...latestMetaRef.current, annotatedPages: lastAnnotatedList });
-      setSaveState('saved');
+      latestMetaRef.current = { ...latestMetaRef.current, annotatedPages };
+      onMetaUpdated(latestMetaRef.current);
+      if (pendingSavesRef.current.size === 0) setSaveState('saved');
     } catch (err) {
       console.error('Failed to save annotations', err);
       setSaveState('idle');
+      onNotify('Could not save your annotations. Changes are still open in the reader.');
     }
-  }, [onMetaUpdated, pdf.id]);
+  }, [onMetaUpdated, onNotify, pdf.id]);
 
   // Persist current page position (debounced for fast scrolling)
   const persistCurrentPage = useCallback(
@@ -283,9 +311,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         }
 
         setPageAspects(aspects);
+        annotationsRef.current = savedAnnotations;
         setAnnotationsByPage(savedAnnotations);
         setPdfDoc(doc);
-        const startPage = Math.max(1, Math.min(pdf.lastPage || 1, doc.numPages));
+        const startPage = Math.max(1, Math.min(initialPageRef.current, doc.numPages));
         setCurrentPage(startPage);
         setPageInput(String(startPage));
         setRenderedRange({
@@ -300,6 +329,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           lastOpenedAt: now,
           pageCount: doc.numPages,
           lastPage: startPage,
+          maxPageReached: Math.max(latestMetaRef.current.maxPageReached ?? 1, startPage),
         });
         if (updated && active) {
           latestMetaRef.current = updated;
@@ -348,8 +378,31 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     return () => ro.disconnect();
   }, [loading]);
 
+  useEffect(() => {
+    const el = answerScrollRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setAnswerWidth(Math.max(1, Math.floor(entry.contentRect.width)));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [answersOpen]);
+
+  useEffect(() => {
+    if (answerScrollRef.current) answerScrollRef.current.scrollTop = 0;
+  }, [currentPage]);
+
   const pageCount = pdfDoc?.numPages ?? pdf.pageCount;
   const currentAspect = pageAspects[currentPage - 1] ?? 1.414;
+  const answerPage: AnnotationPage = `answer:${currentPage}`;
+  const activeAnnotationPage = answersOpen && answersActive ? answerPage : currentPage;
+  const activeAnnotationLabel = answersOpen && answersActive ? 'answer sheet' : 'PDF page';
+  const annotatedPages = useMemo(() => {
+    const pages = Array.from(annotationsByPage.keys(), (page) =>
+      typeof page === 'number' ? page : Number(page.slice('answer:'.length))
+    );
+    return [...new Set(pages)];
+  }, [annotationsByPage]);
 
   // Compute display width in CSS pixels
   const displayWidth = useMemo(() => {
@@ -378,8 +431,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   // Keep page input in sync with currentPage
   useEffect(() => {
     setPageInput(String(currentPage));
-    setConfirmClearPage(false);
   }, [currentPage]);
+
+  useEffect(() => {
+    setConfirmClearPage(false);
+  }, [activeAnnotationPage]);
 
   // Jump to a specific page
   const goToPage = useCallback(
@@ -409,6 +465,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     },
     [pageCount, persistCurrentPage, viewMode]
   );
+
+  useEffect(() => {
+    if (loading || !pdfDoc || !homeworkPageRequest || handledHomeworkRequest.current === homeworkPageRequest) return;
+    handledHomeworkRequest.current = homeworkPageRequest;
+    goToPage(homeworkPageRequest.page);
+  }, [goToPage, homeworkPageRequest, loading, pdfDoc]);
 
   // Scroll to lastPage when switching to Continuous mode or on initial load
   useEffect(() => {
@@ -458,37 +520,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
   }, [viewMode, currentPage, pageCount, persistCurrentPage]);
 
-  // Annotation change handler with per-page Undo/Redo stack
-  const handleAnnotationsChange = useCallback(
-    (pageNumber: number, next: Annotation[], recordHistory = true) => {
-      setAnnotationsByPage((prev) => {
-        const prevList = prev.get(pageNumber) ?? [];
-        if (recordHistory) {
-          const hist = historyRef.current.get(pageNumber) ?? { past: [], future: [] };
-          hist.past.push(prevList);
-          if (hist.past.length > MAX_HISTORY) hist.past.shift();
-          hist.future = [];
-          historyRef.current.set(pageNumber, hist);
-          bumpHistoryVersion((v) => v + 1);
-        }
-        const updated = new Map(prev);
-        if (next.length === 0) {
-          updated.delete(pageNumber);
-        } else {
-          updated.set(pageNumber, next);
-        }
-        return updated;
-      });
+  const applyAnnotations = useCallback(
+    (page: AnnotationPage, next: Annotation[]) => {
+      const updated = new Map(annotationsRef.current);
+      if (next.length === 0) updated.delete(page);
+      else updated.set(page, next);
+      annotationsRef.current = updated;
+      setAnnotationsByPage(updated);
 
-      // Keep annotatedPages indicator responsive immediately
-      setAnnotatedPages((prev) => {
-        const has = prev.includes(pageNumber);
-        if (next.length > 0 && !has) return [...prev, pageNumber].sort((a, b) => a - b);
-        if (next.length === 0 && has) return prev.filter((p) => p !== pageNumber);
-        return prev;
-      });
-
-      pendingSavesRef.current.set(pageNumber, next);
+      pendingSavesRef.current.set(page, next);
       setSaveState('saving');
       if (saveTimerRef.current) {
         window.clearTimeout(saveTimerRef.current);
@@ -500,59 +540,53 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     [flushSaves]
   );
 
-  const currentHistory = historyRef.current.get(currentPage);
+  const handleAnnotationsChange = useCallback(
+    (page: AnnotationPage, next: Annotation[], recordHistory = true) => {
+      const current = annotationsRef.current.get(page) ?? [];
+      const before = editStartRef.current.get(page) ?? current;
+      if (!recordHistory) {
+        editStartRef.current.set(page, before);
+      } else {
+        editStartRef.current.delete(page);
+        if (before.length !== next.length || before.some((item, index) => item !== next[index])) {
+          const history = historyRef.current.get(page) ?? { past: [], future: [] };
+          history.past.push(before);
+          if (history.past.length > MAX_HISTORY) history.past.shift();
+          history.future = [];
+          historyRef.current.set(page, history);
+        }
+      }
+      applyAnnotations(page, next);
+    },
+    [applyAnnotations]
+  );
+
+  const currentHistory = historyRef.current.get(activeAnnotationPage);
   const canUndo = (currentHistory?.past.length ?? 0) > 0;
   const canRedo = (currentHistory?.future.length ?? 0) > 0;
 
   const undo = useCallback(() => {
-    const hist = historyRef.current.get(currentPage);
-    if (!hist || hist.past.length === 0) return;
-    const current = annotationsByPage.get(currentPage) ?? [];
-    const previous = hist.past.pop()!;
-    hist.future.push(current);
-    bumpHistoryVersion((v) => v + 1);
-
-    setAnnotationsByPage((prev) => {
-      const updated = new Map(prev);
-      if (previous.length === 0) updated.delete(currentPage);
-      else updated.set(currentPage, previous);
-      return updated;
-    });
-    pendingSavesRef.current.set(currentPage, previous);
-    setSaveState('saving');
-    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => void flushSaves(), 250);
-  }, [annotationsByPage, currentPage, flushSaves]);
+    const history = historyRef.current.get(activeAnnotationPage);
+    const previous = history?.past.pop();
+    if (!history || !previous) return;
+    history.future.push(annotationsRef.current.get(activeAnnotationPage) ?? []);
+    applyAnnotations(activeAnnotationPage, previous);
+  }, [activeAnnotationPage, applyAnnotations]);
 
   const redo = useCallback(() => {
-    const hist = historyRef.current.get(currentPage);
-    if (!hist || hist.future.length === 0) return;
-    const current = annotationsByPage.get(currentPage) ?? [];
-    const next = hist.future.pop()!;
-    hist.past.push(current);
-    bumpHistoryVersion((v) => v + 1);
-
-    setAnnotationsByPage((prev) => {
-      const updated = new Map(prev);
-      if (next.length === 0) updated.delete(currentPage);
-      else updated.set(currentPage, next);
-      return updated;
-    });
-    pendingSavesRef.current.set(currentPage, next);
-    setSaveState('saving');
-    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => void flushSaves(), 250);
-  }, [annotationsByPage, currentPage, flushSaves]);
+    const history = historyRef.current.get(activeAnnotationPage);
+    const next = history?.future.pop();
+    if (!history || !next) return;
+    history.past.push(annotationsRef.current.get(activeAnnotationPage) ?? []);
+    applyAnnotations(activeAnnotationPage, next);
+  }, [activeAnnotationPage, applyAnnotations]);
 
   const clearCurrentPage = () => {
-    const current = annotationsByPage.get(currentPage) ?? [];
-    if (current.length === 0) {
-      setConfirmClearPage(false);
-      return;
+    if (annotationsRef.current.has(activeAnnotationPage)) {
+      handleAnnotationsChange(activeAnnotationPage, []);
+      onNotify(`Cleared ${activeAnnotationLabel} annotations for page ${currentPage}`);
     }
-    handleAnnotationsChange(currentPage, [], true);
     setConfirmClearPage(false);
-    onNotify(`Cleared annotations on page ${currentPage}`);
   };
 
   // Toggle bookmark on current page
@@ -613,7 +647,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target)) return;
+      if (isTypingTarget(e.target) || document.querySelector('dialog[open]')) return;
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -627,6 +661,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         return;
       }
       if (e.code === 'Space') {
+        if (e.target instanceof HTMLElement && e.target.closest('button, a')) return;
         e.preventDefault();
         setSpacePanning(true);
         return;
@@ -772,13 +807,36 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     });
   }, []);
 
-  const handleBackClick = async () => {
+  const prepareToLeave = useCallback(async () => {
     await flushSaves();
-    persistCurrentPage(currentPage, true);
-    onBack();
+    if (pendingSavesRef.current.size > 0) return false;
+    if (pdfDoc) persistCurrentPage(currentPage, true);
+    return true;
+  }, [currentPage, flushSaves, pdfDoc, persistCurrentPage]);
+
+  useImperativeHandle(navigationRef, () => ({ prepareToLeave }), [prepareToLeave]);
+
+  const handleBackClick = async () => {
+    if (await prepareToLeave()) onBack();
   };
 
-  const currentAnnotationsCount = (annotationsByPage.get(currentPage) ?? []).length;
+  const isCurrentHomework = pdf.homeworkPages?.some((item) => item.page === currentPage) ?? false;
+  const currentAnnotationsCount = (annotationsByPage.get(activeAnnotationPage) ?? []).length;
+  const surfaceTools = {
+    annotationsVisible, tool, penColor, penWidth, highlighterColor, highlighterWidth,
+    textColor, textFontSize, spacePanning, onAnnotationsChange: handleAnnotationsChange,
+  };
+
+  const toggleAnswers = () => {
+    setAnswersOpen(!answersOpen);
+    setAnswersActive(!answersOpen);
+  };
+
+  const closeAnswers = () => {
+    setAnswersOpen(false);
+    setAnswersActive(false);
+    answersButtonRef.current?.focus();
+  };
 
   const commitPageInput = () => {
     const parsed = parseInt(pageInput, 10);
@@ -890,6 +948,34 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
         {/* Right: Bookmark, View mode, Zoom, Export */}
         <div className="flex items-center justify-end gap-1.5 flex-1 min-w-0">
+          <button
+            type="button"
+            disabled={!pdfDoc}
+            onClick={() => isCurrentHomework ? onOpenHomework() : onSaveHomeworkPage(pdf.id, currentPage)}
+            title={isCurrentHomework ? 'Page saved · Open homework' : 'Save this page to homework'}
+            aria-label={isCurrentHomework ? 'Open homework' : 'Save page to homework'}
+            className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-colors disabled:opacity-35 ${
+              isCurrentHomework ? 'bg-hanko/15 text-hanko' : 'text-ink-muted hover:bg-washi hover:text-ink'
+            }`}
+          >
+            <ClipboardPlus className="w-4 h-4" />
+          </button>
+          <button
+            ref={answersButtonRef}
+            type="button"
+            onClick={toggleAnswers}
+            disabled={!pdfDoc}
+            title={answersOpen ? 'Hide answer sheet' : 'Open answer sheet'}
+            aria-label="Answer sheet"
+            aria-expanded={answersOpen}
+            aria-controls={answersOpen ? 'reader-answers' : undefined}
+            className={`h-8 px-2 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 transition-colors cursor-pointer disabled:opacity-35 ${
+              answersOpen ? 'bg-hanko text-[#0a0a0a]' : 'text-ink-muted hover:text-ink hover:bg-washi'
+            }`}
+          >
+            <PanelRight className="w-4 h-4" />
+            <span className="hidden lg:inline">Answers</span>
+          </button>
           <button
             type="button"
             onClick={toggleBookmark}
@@ -1145,7 +1231,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             type="button"
             onClick={undo}
             disabled={!canUndo}
-            title="Undo (Ctrl+Z)"
+            title={`Undo on ${activeAnnotationLabel} (Ctrl+Z)`}
             aria-label="Undo"
             className="h-8 w-8 rounded-lg flex items-center justify-center text-ink-muted hover:text-ink hover:bg-paper disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
           >
@@ -1155,7 +1241,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             type="button"
             onClick={redo}
             disabled={!canRedo}
-            title="Redo (Ctrl+Shift+Z)"
+            title={`Redo on ${activeAnnotationLabel} (Ctrl+Shift+Z)`}
             aria-label="Redo"
             className="h-8 w-8 rounded-lg flex items-center justify-center text-ink-muted hover:text-ink hover:bg-paper disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
           >
@@ -1164,7 +1250,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
           {confirmClearPage ? (
             <div className="flex items-center gap-1 ml-1 bg-paper border border-hanko/40 rounded-lg px-1.5 py-0.5">
-              <span className="text-[11px] font-medium text-hanko">Clear p.{currentPage}?</span>
+              <span className="text-[11px] font-medium text-hanko">Clear {activeAnnotationLabel}?</span>
               <button
                 type="button"
                 onClick={clearCurrentPage}
@@ -1185,8 +1271,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               type="button"
               onClick={() => setConfirmClearPage(true)}
               disabled={currentAnnotationsCount === 0}
-              title="Clear all ink and notes on this page"
-              aria-label="Clear page annotations"
+              title={`Clear all ink and notes on this ${activeAnnotationLabel}`}
+              aria-label={`Clear ${activeAnnotationLabel} annotations`}
               className="h-8 w-8 rounded-lg flex items-center justify-center text-ink-muted hover:text-hanko hover:bg-hanko/8 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
             >
               <Trash2 className="w-4 h-4" />
@@ -1196,7 +1282,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       </div>
 
       {/* Main Reader Area */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
+      <div className={`flex-1 grid grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[auto_minmax(0,1fr)_auto] min-h-0 overflow-hidden ${
+        answersOpen ? 'grid-rows-[minmax(0,1fr)_54%] lg:grid-rows-[minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'
+      }`}>
         {sidebarOpen && pdfDoc && (
           <ReaderSidebar
             pdfDoc={pdfDoc}
@@ -1215,7 +1303,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           onPointerMove={handleDeskPointerMove}
           onPointerUp={handleDeskPointerUp}
           onPointerCancel={handleDeskPointerUp}
-          className={`flex-1 overflow-auto px-3 sm:px-7 py-6 flex flex-col items-center ${
+          onPointerDownCapture={() => setAnswersActive(false)}
+          className={`col-start-2 row-start-1 overflow-auto px-3 sm:px-7 py-6 flex flex-col items-safe-center ${
             spacePanning ? 'cursor-grab active:cursor-grabbing' : ''
           }`}
         >
@@ -1245,17 +1334,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   displayWidth={displayWidth}
                   aspectRatio={currentAspect}
                   shouldRender
-                  annotations={annotationsByPage.get(currentPage) ?? []}
-                  annotationsVisible={annotationsVisible}
-                  tool={tool}
-                  penColor={penColor}
-                  penWidth={penWidth}
-                  highlighterColor={highlighterColor}
-                  highlighterWidth={highlighterWidth}
-                  textColor={textColor}
-                  textFontSize={textFontSize}
-                  spacePanning={spacePanning}
-                  onAnnotationsChange={handleAnnotationsChange}
+                  annotations={annotationsByPage.get(currentPage) ?? EMPTY_ANNOTATIONS}
+                  {...surfaceTools}
                   onAspectRatioKnown={handleAspectRatioKnown}
                   registerCanvas={registerCanvas}
                 />
@@ -1297,17 +1377,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       displayWidth={displayWidth}
                       aspectRatio={pageAspects[pageNum - 1] ?? currentAspect}
                       shouldRender={inWindow}
-                      annotations={annotationsByPage.get(pageNum) ?? []}
-                      annotationsVisible={annotationsVisible}
-                      tool={tool}
-                      penColor={penColor}
-                      penWidth={penWidth}
-                      highlighterColor={highlighterColor}
-                      highlighterWidth={highlighterWidth}
-                      textColor={textColor}
-                      textFontSize={textFontSize}
-                      spacePanning={spacePanning}
-                      onAnnotationsChange={handleAnnotationsChange}
+                      annotations={annotationsByPage.get(pageNum) ?? EMPTY_ANNOTATIONS}
+                      {...surfaceTools}
                       onActivePageInteract={(p) => {
                         if (p !== currentPage) {
                           setCurrentPage(p);
@@ -1323,6 +1394,41 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             )
           ) : null}
         </div>
+
+        {answersOpen && pdfDoc && (
+          <aside
+            id="reader-answers"
+            aria-labelledby="reader-answers-heading"
+            onPointerDownCapture={() => setAnswersActive(true)}
+            onFocusCapture={() => setAnswersActive(true)}
+            className="col-span-2 col-start-1 row-start-2 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:w-[clamp(320px,42vw,600px)] min-h-0 flex flex-col bg-paper border-t lg:border-t-0 lg:border-l border-border-warm"
+          >
+            <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-1.5 border-b border-border-warm bg-washi">
+              <h2 id="reader-answers-heading" className="text-sm font-semibold text-ink">
+                Answers <span className="ml-1.5 text-xs font-normal text-ink-muted tabular-nums">Page {currentPage}</span>
+              </h2>
+              <button
+                type="button"
+                onClick={closeAnswers}
+                title="Close answer sheet"
+                aria-label="Close answer sheet"
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-ink-muted hover:text-ink hover:bg-paper transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div ref={answerScrollRef} className="min-h-0 flex-1 overflow-auto flex flex-col items-center p-3 sm:p-4">
+              <PdfPageSurface
+                key={answerPage}
+                pageNumber={currentPage}
+                displayWidth={answerWidth}
+                aspectRatio={1.414}
+                annotations={annotationsByPage.get(answerPage) ?? EMPTY_ANNOTATIONS}
+                {...surfaceTools}
+              />
+            </div>
+          </aside>
+        )}
       </div>
     </div>
   );

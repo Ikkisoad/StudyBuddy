@@ -1,4 +1,5 @@
-import type { Annotation, PageAnnotationsRecord, PdfMeta, StudyBackup } from '../types';
+import type { Annotation, AnnotationPage, HomeworkPage, PageAnnotationsRecord, PdfMeta, StudyBackup } from '../types';
+import { changeHomeworkPages, type HomeworkChange } from './homework';
 
 const DB_NAME = 'studybuddy-japanese-pdf';
 const DB_VERSION = 1;
@@ -60,7 +61,7 @@ function txDone(tx: IDBTransaction): Promise<void> {
   });
 }
 
-export function annotationKey(pdfId: string, pageNumber: number): string {
+function annotationKey(pdfId: string, pageNumber: AnnotationPage): string {
   return `${pdfId}:${pageNumber}`;
 }
 
@@ -99,7 +100,10 @@ export async function saveNewPdf(meta: PdfMeta, fileData: ArrayBuffer): Promise<
   await txDone(tx);
 }
 
-export async function updatePdfMeta(id: string, patch: Partial<PdfMeta>): Promise<PdfMeta | undefined> {
+export async function updatePdfMeta(
+  id: string,
+  patch: Partial<PdfMeta> | ((existing: PdfMeta) => Partial<PdfMeta>),
+): Promise<PdfMeta | undefined> {
   const db = await openDB();
   const tx = db.transaction(STORE_PDFS, 'readwrite');
   const store = tx.objectStore(STORE_PDFS);
@@ -108,10 +112,22 @@ export async function updatePdfMeta(id: string, patch: Partial<PdfMeta>): Promis
     await txDone(tx);
     return undefined;
   }
-  const updated: PdfMeta = { ...existing, ...patch, id };
+  const changes = typeof patch === 'function' ? patch(existing) : patch;
+  const updated: PdfMeta = { ...existing, ...changes, id };
   store.put(updated);
   await txDone(tx);
   return updated;
+}
+
+export async function updateHomework(pdfId: string, change: HomeworkChange) {
+  let newlyCompleted = false;
+  const updated = await updatePdfMeta(pdfId, (existing) => {
+    const previous = existing.homeworkPages ?? [];
+    newlyCompleted = change.type === 'set-done' && change.done &&
+      previous.some((item) => item.page === change.page && !item.done);
+    return { homeworkPages: changeHomeworkPages(previous, change, existing.pageCount) };
+  });
+  return updated && { homeworkPages: updated.homeworkPages ?? [], newlyCompleted };
 }
 
 export async function deletePdf(id: string): Promise<void> {
@@ -129,14 +145,14 @@ export async function deletePdf(id: string): Promise<void> {
   await txDone(tx);
 }
 
-export async function getAllAnnotationsForPdf(pdfId: string): Promise<Map<number, Annotation[]>> {
+export async function getAllAnnotationsForPdf(pdfId: string): Promise<Map<AnnotationPage, Annotation[]>> {
   const db = await openDB();
   const tx = db.transaction(STORE_ANNOTATIONS, 'readonly');
   const index = tx.objectStore(STORE_ANNOTATIONS).index('pdfId');
   const records = await reqToPromise(
     index.getAll(IDBKeyRange.only(pdfId)) as IDBRequest<PageAnnotationsRecord[]>
   );
-  const map = new Map<number, Annotation[]>();
+  const map = new Map<AnnotationPage, Annotation[]>();
   for (const rec of records) {
     if (rec.annotations && rec.annotations.length > 0) {
       map.set(rec.pageNumber, rec.annotations);
@@ -145,46 +161,47 @@ export async function getAllAnnotationsForPdf(pdfId: string): Promise<Map<number
   return map;
 }
 
-export async function savePageAnnotations(
+export async function saveAnnotations(
   pdfId: string,
-  pageNumber: number,
-  annotations: Annotation[]
+  changes: ReadonlyMap<AnnotationPage, Annotation[]>
 ): Promise<number[]> {
   const db = await openDB();
   const tx = db.transaction([STORE_ANNOTATIONS, STORE_PDFS], 'readwrite');
   const annStore = tx.objectStore(STORE_ANNOTATIONS);
-  const key = annotationKey(pdfId, pageNumber);
-
-  if (annotations.length === 0) {
-    annStore.delete(key);
-  } else {
-    const record: PageAnnotationsRecord = {
-      key,
-      pdfId,
-      pageNumber,
-      annotations,
-      updatedAt: Date.now(),
-    };
-    annStore.put(record);
-  }
-
-  // Keep annotatedPages summary in PdfMeta synchronized
   const pdfStore = tx.objectStore(STORE_PDFS);
   const meta = await reqToPromise(pdfStore.get(pdfId) as IDBRequest<PdfMeta | undefined>);
-  let nextAnnotatedPages: number[] = meta?.annotatedPages ? [...meta.annotatedPages] : [];
-  const has = nextAnnotatedPages.includes(pageNumber);
-  if (annotations.length > 0 && !has) {
-    nextAnnotatedPages.push(pageNumber);
-    nextAnnotatedPages.sort((a, b) => a - b);
-  } else if (annotations.length === 0 && has) {
-    nextAnnotatedPages = nextAnnotatedPages.filter((p) => p !== pageNumber);
-  }
-  if (meta) {
-    pdfStore.put({ ...meta, annotatedPages: nextAnnotatedPages });
+  if (!meta) {
+    await txDone(tx);
+    return [];
   }
 
+  const changedPages = new Set<number>();
+  for (const [pageNumber, list] of changes) {
+    const key = annotationKey(pdfId, pageNumber);
+    const pdfPage = typeof pageNumber === 'number' ? pageNumber : Number(pageNumber.slice('answer:'.length));
+    changedPages.add(pdfPage);
+    const annotations = list.filter((annotation) => annotation.type !== 'text' || annotation.text.trim());
+    if (annotations.length === 0) {
+      annStore.delete(key);
+    } else {
+      annStore.put({ key, pdfId, pageNumber, annotations, updatedAt: Date.now() } satisfies PageAnnotationsRecord);
+    }
+  }
+
+  const annotatedPages = new Set(meta.annotatedPages ?? []);
+  await Promise.all(Array.from(changedPages, async (page) => {
+    const [pdfMarks, answerMarks] = await Promise.all([
+      reqToPromise(annStore.count(annotationKey(pdfId, page))),
+      reqToPromise(annStore.count(annotationKey(pdfId, `answer:${page}`))),
+    ]);
+    if (pdfMarks || answerMarks) annotatedPages.add(page);
+    else annotatedPages.delete(page);
+  }));
+  const sortedPages = [...annotatedPages].sort((a, b) => a - b);
+  pdfStore.put({ ...meta, annotatedPages: sortedPages });
+
   await txDone(tx);
-  return nextAnnotatedPages;
+  return sortedPages;
 }
 
 export async function exportStudyBackup(): Promise<StudyBackup> {
@@ -218,12 +235,24 @@ export async function importStudyBackup(backup: StudyBackup): Promise<{ updatedP
   for (const incoming of backup.pdfs) {
     const existing = await reqToPromise(pdfStore.get(incoming.id) as IDBRequest<PdfMeta | undefined>);
     if (existing) {
+      const homework = new Map<number, HomeworkPage>();
+      if (Array.isArray(incoming.homeworkPages)) {
+        for (const item of incoming.homeworkPages) {
+          if (item && Number.isInteger(item.page) && item.page >= 1 && item.page <= existing.pageCount &&
+              typeof item.done === 'boolean') {
+            homework.set(item.page, { page: item.page, done: item.done });
+          }
+        }
+      }
       pdfStore.put({
         ...existing,
         title: incoming.title,
         lastPage: incoming.lastPage,
         maxPageReached: incoming.maxPageReached,
         bookmarks: incoming.bookmarks ?? existing.bookmarks,
+        homeworkPages: Array.isArray(incoming.homeworkPages)
+          ? [...homework.values()].sort((a, b) => a.page - b.page)
+          : existing.homeworkPages,
         annotatedPages: incoming.annotatedPages ?? existing.annotatedPages,
         tag: incoming.tag,
         lastOpenedAt: Math.max(existing.lastOpenedAt, incoming.lastOpenedAt),
