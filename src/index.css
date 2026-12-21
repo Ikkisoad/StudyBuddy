@@ -1,0 +1,141 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Noto Sans JP", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: "Noto Serif JP", Georgia, serif;
+  --color-washi: #0a0a0a;
+  --color-desk: #111111;
+  --color-paper: #161616;
+  --color-ink: #fafafa;
+  --color-ink-muted: #a3a3a3;
+  --color-ink-subtle: #737373;
+  --color-border-warm: #262626;
+  --color-border-strong: #404040;
+  --color-hanko: #facc15;
+  --color-hanko-dark: #eab308;
+  --color-indigo-jp: #fafafa;
+  --color-matcha: #fafafa;
+}
+
+:root {
+  color-scheme: dark;
+  --bg-canvas: #0a0a0a;
+  --bg-desk: #111111;
+  --bg-surface: #161616;
+  --ink: #fafafa;
+  --ink-muted: #a3a3a3;
+  --border-dark: #262626;
+  --accent-yellow: #facc15;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--bg-canvas);
+  color: var(--ink);
+  font-family: "Inter", "Noto Sans JP", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Subtle matte-black studio dot grid on the library shell */
+.washi-bg {
+  background-color: #0a0a0a;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 0),
+    radial-gradient(rgba(250, 204, 21, 0.025) 1px, transparent 0);
+  background-size: 28px 28px;
+  background-position: 0 0, 14px 14px;
+}
+
+.paper-shadow {
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.45),
+    0 18px 40px -12px rgba(0, 0, 0, 0.78),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.card-shadow {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 6px 18px -6px rgba(0, 0, 0, 0.65);
+}
+
+.card-shadow-hover {
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.65),
+    0 18px 34px -12px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(250, 204, 21, 0.25);
+}
+
+/* Custom dark scrollbars */
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(250, 204, 21, 0.55);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* Minimal PDF.js text layer for copying Japanese words in Select mode */
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 2;
+}
+
+.pdf-text-layer span,
+.pdf-text-layer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.pdf-text-layer ::selection {
+  background: rgba(250, 204, 21, 0.35);
+  color: transparent;
+}
+
+.pdf-text-layer.disabled {
+  pointer-events: none;
+}
+
+/* Ink cursor hints */
+.cursor-pen {
+  cursor: crosshair;
+}
+
+.cursor-eraser {
+  cursor: cell;
+}
+
+.cursor-text-tool {
+  cursor: text;
+}

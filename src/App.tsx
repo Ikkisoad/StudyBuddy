@@ -1,0 +1,214 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { LibraryView } from './components/LibraryView';
+import { ReaderView } from './components/ReaderView';
+import {
+  deletePdf,
+  exportStudyBackup,
+  importStudyBackup,
+  listPdfs,
+  saveNewPdf,
+  updatePdfMeta,
+} from './lib/db';
+import { createId } from './lib/format';
+import { extractPdfImportInfo } from './lib/pdf';
+import type { PdfMeta, StudyBackup } from './types';
+
+export const App: React.FC = () => {
+  const [pdfs, setPdfs] = useState<PdfMeta[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [importing, setImporting] = useState(false);
+  const [importStatus, setImportStatus] = useState<string | undefined>();
+  const [activePdfId, setActivePdfId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 2800);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  const refreshLibrary = useCallback(async () => {
+    try {
+      const items = await listPdfs();
+      setPdfs(items);
+    } catch (err) {
+      console.error('Failed to load library', err);
+      showToast('Could not open local browser storage.');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    void refreshLibrary();
+  }, [refreshLibrary]);
+
+  const handleImportFiles = useCallback(
+    async (fileList: FileList | File[]) => {
+      const files = Array.from(fileList).filter(
+        (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+      );
+      if (files.length === 0) {
+        showToast('Please select valid PDF files.');
+        return;
+      }
+
+      setImporting(true);
+      let importedCount = 0;
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        setImportStatus(
+          files.length > 1
+            ? `Importing ${i + 1} of ${files.length}: ${file.name}…`
+            : `Importing ${file.name}…`
+        );
+        try {
+          const data = await file.arrayBuffer();
+          const info = await extractPdfImportInfo(data, file.name);
+          const now = Date.now();
+          const meta: PdfMeta = {
+            id: createId(),
+            title: info.title,
+            fileName: file.name,
+            pdfInfoTitle: info.pdfInfoTitle,
+            fileSize: file.size,
+            pageCount: info.pageCount,
+            lastPage: 1,
+            maxPageReached: 1,
+            bookmarks: [],
+            annotatedPages: [],
+            addedAt: now,
+            lastOpenedAt: now,
+            thumbnailDataUrl: info.thumbnailDataUrl,
+          };
+          await saveNewPdf(meta, data);
+          setPdfs((prev) => [meta, ...prev]);
+          importedCount += 1;
+        } catch (err) {
+          console.error(`Failed to import ${file.name}`, err);
+          showToast(`Could not read "${file.name}".`);
+        }
+      }
+
+      setImporting(false);
+      setImportStatus(undefined);
+
+      if (importedCount > 0) {
+        showToast(
+          importedCount === 1
+            ? 'PDF added to your library.'
+            : `Added ${importedCount} PDFs to your library.`
+        );
+      }
+    },
+    [showToast]
+  );
+
+  const handleRenamePdf = useCallback(
+    async (id: string, title: string) => {
+      const updated = await updatePdfMeta(id, { title });
+      if (updated) {
+        setPdfs((prev) => prev.map((p) => (p.id === id ? updated : p)));
+      }
+    },
+    []
+  );
+
+  const handleDeletePdf = useCallback(
+    async (id: string) => {
+      await deletePdf(id);
+      setPdfs((prev) => prev.filter((p) => p.id !== id));
+      if (activePdfId === id) {
+        setActivePdfId(null);
+      }
+      showToast('Removed PDF from library.');
+    },
+    [activePdfId, showToast]
+  );
+
+  const handleMetaUpdated = useCallback((updated: PdfMeta) => {
+    setPdfs((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+  }, []);
+
+  const handleExportBackup = useCallback(async () => {
+    try {
+      const backup = await exportStudyBackup();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `studybuddy-backup-${dateStr}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup exported.');
+    } catch (err) {
+      console.error('Export failed', err);
+      showToast('Failed to export backup.');
+    }
+  }, [showToast]);
+
+  const handleImportBackup = useCallback(
+    async (file: File) => {
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text) as StudyBackup;
+        const result = await importStudyBackup(parsed);
+        await refreshLibrary();
+        showToast(
+          `Restored ${result.updatedPdfs} book records and ${result.restoredPages} annotated pages.`
+        );
+      } catch (err) {
+        console.error('Backup restore failed', err);
+        showToast('Invalid backup file.');
+      }
+    },
+    [refreshLibrary, showToast]
+  );
+
+  const activePdf = activePdfId ? pdfs.find((p) => p.id === activePdfId) : undefined;
+
+  return (
+    <>
+      {activePdf ? (
+        <ReaderView
+          pdf={activePdf}
+          onBack={() => setActivePdfId(null)}
+          onMetaUpdated={handleMetaUpdated}
+          onNotify={showToast}
+        />
+      ) : (
+        <LibraryView
+          pdfs={pdfs}
+          loading={loading}
+          importing={importing}
+          importStatus={importStatus}
+          onImportFiles={handleImportFiles}
+          onOpenPdf={(id) => setActivePdfId(id)}
+          onRenamePdf={handleRenamePdf}
+          onDeletePdf={handleDeletePdf}
+          onExportBackup={handleExportBackup}
+          onImportBackup={handleImportBackup}
+        />
+      )}
+
+      {/* Toast */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[100] px-4 py-2 rounded-full bg-[#fafafa] text-[#0a0a0a] text-xs font-semibold shadow-xl border border-hanko/40 pointer-events-none"
+        >
+          {toast}
+        </div>
+      )}
+    </>
+  );
+};
+
+export default App;

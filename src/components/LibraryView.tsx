@@ -1,0 +1,734 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Bookmark,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  Download,
+  FileText,
+  LayoutGrid,
+  List,
+  MoreVertical,
+  PenTool,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import type { LibraryFilter, LibraryLayout, LibrarySort, PdfMeta } from '../types';
+import {
+  formatFileSize,
+  formatRelativeTime,
+  getProgressPercent,
+  getStudyStatus,
+} from '../lib/format';
+import { EditableTitle } from './EditableTitle';
+
+interface LibraryViewProps {
+  pdfs: PdfMeta[];
+  loading: boolean;
+  importing: boolean;
+  importStatus?: string;
+  onImportFiles: (files: FileList | File[]) => void;
+  onOpenPdf: (id: string) => void;
+  onRenamePdf: (id: string, title: string) => void;
+  onDeletePdf: (id: string) => void;
+  onExportBackup: () => void;
+  onImportBackup: (file: File) => void;
+}
+
+export const LibraryView: React.FC<LibraryViewProps> = ({
+  pdfs,
+  loading,
+  importing,
+  importStatus,
+  onImportFiles,
+  onOpenPdf,
+  onRenamePdf,
+  onDeletePdf,
+  onExportBackup,
+  onImportBackup,
+}) => {
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<LibraryFilter>('all');
+  const [sort, setSort] = useState<LibrarySort>('recent');
+  const [layout, setLayout] = useState<LibraryLayout>('grid');
+  const [isDragging, setIsDragging] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const dragDepthRef = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const backupInputRef = useRef<HTMLInputElement>(null);
+
+  const stats = useMemo(() => {
+    let reading = 0;
+    let completed = 0;
+    let totalAnnotatedPages = 0;
+    let totalPagesReached = 0;
+    for (const p of pdfs) {
+      const s = getStudyStatus(p.lastPage, p.pageCount, p.lastOpenedAt, p.addedAt);
+      if (s === 'reading') reading += 1;
+      if (s === 'completed') completed += 1;
+      totalAnnotatedPages += p.annotatedPages?.length ?? 0;
+      totalPagesReached += Math.min(p.lastPage, p.pageCount);
+    }
+    return { total: pdfs.length, reading, completed, totalAnnotatedPages, totalPagesReached };
+  }, [pdfs]);
+
+  const filteredPdfs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = pdfs.filter((pdf) => {
+      if (filter !== 'all') {
+        const status = getStudyStatus(pdf.lastPage, pdf.pageCount, pdf.lastOpenedAt, pdf.addedAt);
+        if (status !== filter) return false;
+      }
+      if (q) {
+        return (
+          pdf.title.toLowerCase().includes(q) ||
+          pdf.fileName.toLowerCase().includes(q) ||
+          (pdf.tag?.toLowerCase().includes(q) ?? false)
+        );
+      }
+      return true;
+    });
+
+    list.sort((a, b) => {
+      switch (sort) {
+        case 'title':
+          return a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' });
+        case 'progress':
+          return getProgressPercent(b.lastPage, b.pageCount) - getProgressPercent(a.lastPage, a.pageCount);
+        case 'added':
+          return b.addedAt - a.addedAt;
+        case 'recent':
+        default:
+          return b.lastOpenedAt - a.lastOpenedAt;
+      }
+    });
+
+    return list;
+  }, [pdfs, search, filter, sort]);
+
+  const handleDragEnter = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    if (e.dataTransfer.types.includes('Files')) {
+      setIsDragging(true);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDragging(false);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      onImportFiles(e.dataTransfer.files);
+    }
+  };
+
+  const triggerUpload = () => fileInputRef.current?.click();
+
+  return (
+    <div
+      className="min-h-screen washi-bg relative flex flex-col"
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {/* Hidden file inputs */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files && e.target.files.length > 0) {
+            onImportFiles(e.target.files);
+            e.target.value = '';
+          }
+        }}
+      />
+      <input
+        ref={backupInputRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) {
+            onImportBackup(f);
+            e.target.value = '';
+          }
+        }}
+      />
+
+      {/* Drag & drop overlay */}
+      {isDragging && (
+        <div className="fixed inset-0 z-50 bg-washi/90 backdrop-blur-xs flex items-center justify-center p-6 pointer-events-none">
+          <div className="border-2 border-dashed border-hanko bg-paper/95 rounded-2xl px-12 py-14 text-center card-shadow-hover max-w-md">
+            <div className="w-14 h-14 mx-auto mb-4 rounded-xl bg-hanko/10 text-hanko flex items-center justify-center">
+              <Upload className="w-7 h-7" />
+            </div>
+            <h2 className="text-xl font-semibold text-ink mb-1.5">Drop PDFs to add</h2>
+            <p className="text-sm text-ink-muted">
+              Titles are pulled automatically and you can edit them anytime.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Top Navigation */}
+      <header className="sticky top-0 z-30 bg-washi/85 backdrop-blur-md border-b border-border-warm">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className="w-9 h-9 rounded-lg bg-hanko text-[#0a0a0a] flex items-center justify-center font-serif font-bold text-lg shadow-xs shrink-0 select-none"
+              aria-hidden="true"
+            >
+              学
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-[17px] font-semibold tracking-tight text-ink leading-tight truncate">
+                StudyBuddy
+              </h1>
+              <p className="text-[11px] text-ink-muted leading-tight hidden sm:block">
+                Japanese PDF Study Desk
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {pdfs.length > 0 && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((v) => !v)}
+                  aria-label="Backup options"
+                  title="Backup notes & progress"
+                  className="h-9 w-9 rounded-lg border border-border-warm bg-paper hover:bg-desk/50 text-ink-muted hover:text-ink flex items-center justify-center transition-colors"
+                >
+                  <MoreVertical className="w-4 h-4" />
+                </button>
+                {menuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setMenuOpen(false)}
+                    />
+                    <div className="absolute right-0 mt-1.5 w-56 rounded-xl bg-paper border border-border-warm card-shadow-hover py-1.5 z-50">
+                      <div className="px-3 py-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
+                        Notes & Progress
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onExportBackup();
+                        }}
+                        className="w-full px-3 py-2 text-left text-sm text-ink hover:bg-washi flex items-center gap-2.5 transition-colors"
+                      >
+                        <Download className="w-4 h-4 text-ink-muted" />
+                        Export backup (JSON)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          backupInputRef.current?.click();
+                        }}
+                        className="w-full px-3 py-2 text-left text-sm text-ink hover:bg-washi flex items-center gap-2.5 transition-colors"
+                      >
+                        <Upload className="w-4 h-4 text-ink-muted" />
+                        Restore backup (JSON)
+                      </button>
+                      <p className="px-3 pt-1.5 pb-1 text-[11px] text-ink-subtle leading-snug">
+                        Saves custom titles, last pages, bookmarks, and scribbles.
+                      </p>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={triggerUpload}
+              disabled={importing}
+              className="h-9 px-3.5 sm:px-4 rounded-lg bg-hanko hover:bg-hanko-dark active:scale-[0.99] text-[#0a0a0a] text-sm font-semibold inline-flex items-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-60"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{importing ? 'Adding…' : 'Add PDF'}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-5 sm:px-8 py-7 sm:py-9">
+        {importing && importStatus && (
+          <div className="mb-5 px-4 py-2.5 rounded-xl bg-paper border border-border-warm text-sm text-ink-muted flex items-center gap-2.5 card-shadow">
+            <div className="w-4 h-4 rounded-full border-2 border-hanko/30 border-t-hanko animate-spin shrink-0" />
+            <span>{importStatus}</span>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="py-24 flex flex-col items-center justify-center text-ink-muted gap-3">
+            <div className="w-6 h-6 rounded-full border-2 border-border-strong border-t-hanko animate-spin" />
+            <span className="text-sm">Opening your study desk…</span>
+          </div>
+        ) : pdfs.length === 0 ? (
+          /* Empty State */
+          <div className="max-w-xl mx-auto py-14 sm:py-20 text-center">
+            <div
+              onClick={triggerUpload}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  triggerUpload();
+                }
+              }}
+              className="bg-paper border border-dashed border-border-strong hover:border-hanko/70 rounded-2xl px-8 py-14 card-shadow hover:card-shadow-hover transition-all cursor-pointer group"
+            >
+              <div className="w-16 h-16 mx-auto mb-5 rounded-2xl bg-washi border border-border-warm group-hover:border-hanko/30 flex items-center justify-center transition-colors">
+                <span className="font-serif text-3xl text-hanko font-bold select-none">本</span>
+              </div>
+              <h2 className="text-xl font-semibold text-ink tracking-tight mb-2">
+                Your Japanese study shelf is empty
+              </h2>
+              <p className="text-sm text-ink-muted max-w-sm mx-auto mb-7 leading-relaxed">
+                Drop textbooks, kanji worksheets, or graded readers here. Read, write furigana and notes right on the page, and pick up exactly where you stopped.
+              </p>
+              <span className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-hanko group-hover:bg-hanko-dark text-[#0a0a0a] text-sm font-semibold shadow-xs transition-colors">
+                <Upload className="w-4 h-4" />
+                Choose PDF files
+              </span>
+              <p className="mt-5 text-[12px] text-ink-subtle">
+                Stored privately in your browser — no uploads, works offline.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Compact Study Summary */}
+            <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-3 mb-6">
+              <div>
+                <h2 className="text-2xl font-semibold tracking-tight text-ink">
+                  Library
+                </h2>
+                <p className="text-sm text-ink-muted mt-0.5">
+                  {stats.total} {stats.total === 1 ? 'document' : 'documents'}
+                  {stats.reading > 0 && ` · ${stats.reading} in progress`}
+                  {stats.completed > 0 && ` · ${stats.completed} finished`}
+                  {stats.totalAnnotatedPages > 0 && ` · ${stats.totalAnnotatedPages} annotated ${stats.totalAnnotatedPages === 1 ? 'page' : 'pages'}`}
+                </p>
+              </div>
+            </div>
+
+            {/* Search, Filters & Sort Toolbar */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">
+              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+                <div className="relative flex-1 min-w-[200px] max-w-sm">
+                  <Search className="w-4 h-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search titles or filenames…"
+                    className="w-full h-9 pl-9 pr-8 rounded-lg bg-paper border border-border-warm text-sm text-ink placeholder:text-ink-subtle outline-none focus:border-hanko/50 focus:ring-2 focus:ring-hanko/10 transition-all"
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch('')}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-subtle hover:text-ink"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="inline-flex items-center rounded-lg bg-paper p-0.5 border border-border-warm">
+                  {(['all', 'reading', 'completed', 'unstarted'] as LibraryFilter[]).map((key) => {
+                    const labels: Record<LibraryFilter, string> = {
+                      all: 'All',
+                      reading: 'Reading',
+                      completed: 'Done',
+                      unstarted: 'New',
+                    };
+                    const active = filter === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setFilter(key)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                          active
+                            ? 'bg-hanko text-[#0a0a0a] font-semibold shadow-xs'
+                            : 'text-ink-muted hover:text-ink'
+                        }`}
+                      >
+                        {labels[key]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="relative">
+                  <select
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as LibrarySort)}
+                    aria-label="Sort PDFs"
+                    className="appearance-none h-9 pl-3 pr-8 rounded-lg bg-paper border border-border-warm text-xs font-medium text-ink outline-none focus:border-hanko/50 cursor-pointer"
+                  >
+                    <option value="recent">Recently studied</option>
+                    <option value="title">Title A–Z</option>
+                    <option value="progress">Progress</option>
+                    <option value="added">Date added</option>
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-ink-muted pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+                </div>
+
+                <div className="inline-flex items-center rounded-lg bg-paper border border-border-warm p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setLayout('grid')}
+                    title="Grid view"
+                    aria-label="Grid view"
+                    className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                      layout === 'grid' ? 'bg-desk/80 text-ink' : 'text-ink-subtle hover:text-ink'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLayout('list')}
+                    title="List view"
+                    aria-label="List view"
+                    className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                      layout === 'list' ? 'bg-desk/80 text-ink' : 'text-ink-subtle hover:text-ink'
+                    }`}
+                  >
+                    <List className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Filtered empty state */}
+            {filteredPdfs.length === 0 ? (
+              <div className="py-16 text-center rounded-2xl border border-dashed border-border-warm bg-paper/50">
+                <p className="text-sm text-ink-muted mb-2">
+                  No PDFs match your current search or filter.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setFilter('all');
+                  }}
+                  className="text-sm font-medium text-hanko hover:underline cursor-pointer"
+                >
+                  Clear filters
+                </button>
+              </div>
+            ) : layout === 'grid' ? (
+              /* Grid View */
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                {filteredPdfs.map((pdf) => {
+                  const pct = getProgressPercent(pdf.lastPage, pdf.pageCount);
+                  const status = getStudyStatus(pdf.lastPage, pdf.pageCount, pdf.lastOpenedAt, pdf.addedAt);
+                  const hasStarted = status !== 'unstarted';
+                  const noteCount = pdf.annotatedPages?.length ?? 0;
+                  const bookmarkCount = pdf.bookmarks?.length ?? 0;
+                  const confirming = confirmDeleteId === pdf.id;
+
+                  return (
+                    <article
+                      key={pdf.id}
+                      onClick={() => onOpenPdf(pdf.id)}
+                      className="group/card bg-paper rounded-2xl border border-border-warm hover:border-border-strong card-shadow hover:card-shadow-hover transition-all duration-200 overflow-hidden flex flex-col cursor-pointer"
+                    >
+                      {/* Thumbnail Cover */}
+                      <div className="relative aspect-[4/4.6] bg-desk/70 border-b border-border-warm/80 overflow-hidden flex items-center justify-center p-4">
+                        {pdf.thumbnailDataUrl ? (
+                          <img
+                            src={pdf.thumbnailDataUrl}
+                            alt={`Cover of ${pdf.title}`}
+                            className="w-full h-full object-contain rounded-[4px] bg-white shadow-sm group-hover/card:scale-[1.02] transition-transform duration-300"
+                          />
+                        ) : (
+                          <div className="w-3/4 h-full bg-white rounded-[4px] shadow-sm flex items-center justify-center text-ink-subtle">
+                            <FileText className="w-10 h-10 opacity-40" />
+                          </div>
+                        )}
+
+                        {/* Top-left Page / Status Pill */}
+                        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                          {status === 'completed' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white text-[#0a0a0a] text-[11px] font-semibold shadow-sm">
+                              <CheckCircle2 className="w-3 h-3" />
+                              Done
+                            </span>
+                          ) : hasStarted ? (
+                            <span className="px-2 py-0.5 rounded-full bg-[#0a0a0a]/90 border border-hanko/45 text-hanko text-[11px] font-semibold tabular-nums shadow-sm">
+                              p. {pdf.lastPage} / {pdf.pageCount}
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full bg-[#0a0a0a]/85 border border-border-strong text-white text-[11px] font-medium tabular-nums">
+                              {pdf.pageCount} {pdf.pageCount === 1 ? 'page' : 'pages'}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Top-right indicators */}
+                        {(noteCount > 0 || bookmarkCount > 0) && (
+                          <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
+                            {noteCount > 0 && (
+                              <span
+                                title={`${noteCount} annotated ${noteCount === 1 ? 'page' : 'pages'}`}
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#0a0a0a]/90 border border-hanko/50 text-[11px] text-hanko font-semibold tabular-nums"
+                              >
+                                <PenTool className="w-2.5 h-2.5" />
+                                {noteCount}
+                              </span>
+                            )}
+                            {bookmarkCount > 0 && (
+                              <span
+                                title={`${bookmarkCount} ${bookmarkCount === 1 ? 'bookmark' : 'bookmarks'}`}
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#0a0a0a]/90 border border-white/30 text-[11px] text-white font-semibold tabular-nums"
+                              >
+                                <Bookmark className="w-2.5 h-2.5 fill-current" />
+                                {bookmarkCount}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Hover resume overlay */}
+                        <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/80 via-black/35 to-transparent opacity-0 group-hover/card:opacity-100 transition-opacity duration-200 flex justify-center">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-hanko text-[#0a0a0a] text-xs font-semibold shadow-md">
+                            <BookOpen className="w-3.5 h-3.5" />
+                            {hasStarted ? `Resume page ${pdf.lastPage}` : 'Start reading'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Thin Progress Bar */}
+                      <div className="h-[3px] w-full bg-desk/70">
+                        <div
+                          className={`h-full transition-all duration-300 ${
+                            status === 'completed' ? 'bg-matcha' : 'bg-hanko'
+                          }`}
+                          style={{ width: `${hasStarted ? pct : 0}%` }}
+                        />
+                      </div>
+
+                      {/* Card Body */}
+                      <div className="p-3.5 flex flex-col gap-1.5 flex-1">
+                        <div className="min-w-0">
+                          <EditableTitle
+                            title={pdf.title}
+                            onSave={(next) => onRenamePdf(pdf.id, next)}
+                            className="text-[14px] font-semibold text-ink leading-snug"
+                            ariaLabel={`Edit title for ${pdf.title}`}
+                          />
+                        </div>
+
+                        <div className="mt-auto pt-1 flex items-center justify-between gap-2 text-[12px] text-ink-muted">
+                          <span className="truncate tabular-nums">
+                            {hasStarted ? `${pct}% · ` : ''}
+                            {hasStarted ? formatRelativeTime(pdf.lastOpenedAt) : formatFileSize(pdf.fileSize)}
+                          </span>
+
+                          {confirming ? (
+                            <div
+                              className="flex items-center gap-1 shrink-0"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmDeleteId(null);
+                                  onDeletePdf(pdf.id);
+                                }}
+                                className="px-1.5 py-0.5 rounded bg-hanko text-[#0a0a0a] text-[11px] font-semibold hover:bg-hanko-dark cursor-pointer"
+                              >
+                                Delete
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-1.5 py-0.5 rounded bg-desk text-ink text-[11px] font-medium hover:bg-border-strong cursor-pointer"
+                              >
+                                No
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConfirmDeleteId(pdf.id);
+                              }}
+                              title="Remove PDF"
+                              aria-label={`Remove ${pdf.title}`}
+                              className="p-1 rounded-md text-ink-subtle hover:text-hanko hover:bg-hanko/8 opacity-0 group-hover/card:opacity-100 focus:opacity-100 transition-all shrink-0 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              /* List View */
+              <div className="bg-paper rounded-2xl border border-border-warm card-shadow divide-y divide-border-warm/80 overflow-hidden">
+                {filteredPdfs.map((pdf) => {
+                  const pct = getProgressPercent(pdf.lastPage, pdf.pageCount);
+                  const status = getStudyStatus(pdf.lastPage, pdf.pageCount, pdf.lastOpenedAt, pdf.addedAt);
+                  const hasStarted = status !== 'unstarted';
+                  const noteCount = pdf.annotatedPages?.length ?? 0;
+                  const bookmarkCount = pdf.bookmarks?.length ?? 0;
+                  const confirming = confirmDeleteId === pdf.id;
+
+                  return (
+                    <div
+                      key={pdf.id}
+                      onClick={() => onOpenPdf(pdf.id)}
+                      className="group/card flex items-center gap-4 px-4 py-3 hover:bg-washi/70 transition-colors cursor-pointer"
+                    >
+                      <div className="w-11 h-14 rounded-md bg-desk/70 border border-border-warm overflow-hidden shrink-0 flex items-center justify-center">
+                        {pdf.thumbnailDataUrl ? (
+                          <img
+                            src={pdf.thumbnailDataUrl}
+                            alt=""
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <FileText className="w-5 h-5 text-ink-subtle" />
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <EditableTitle
+                          title={pdf.title}
+                          onSave={(next) => onRenamePdf(pdf.id, next)}
+                          className="text-sm font-semibold text-ink"
+                          ariaLabel={`Edit title for ${pdf.title}`}
+                        />
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-xs text-ink-muted">
+                          <span className="truncate max-w-[260px]" title={pdf.fileName}>
+                            {pdf.fileName}
+                          </span>
+                          <span>·</span>
+                          <span>{formatFileSize(pdf.fileSize)}</span>
+                          {noteCount > 0 && (
+                            <span className="inline-flex items-center gap-1 text-hanko">
+                              <PenTool className="w-3 h-3" />
+                              {noteCount}
+                            </span>
+                          )}
+                          {bookmarkCount > 0 && (
+                            <span className="inline-flex items-center gap-1 text-indigo-jp">
+                              <Bookmark className="w-3 h-3" />
+                              {bookmarkCount}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="hidden sm:flex flex-col items-end gap-1.5 w-36 shrink-0">
+                        <div className="text-xs font-medium text-ink tabular-nums">
+                          {status === 'completed'
+                            ? `Done (${pdf.pageCount} p.)`
+                            : hasStarted
+                              ? `Page ${pdf.lastPage} / ${pdf.pageCount}`
+                              : `${pdf.pageCount} pages`}
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-desk overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              status === 'completed' ? 'bg-matcha' : 'bg-hanko'
+                            }`}
+                            style={{ width: `${hasStarted ? pct : 0}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="hidden md:block text-xs text-ink-muted w-20 text-right shrink-0">
+                        {hasStarted ? formatRelativeTime(pdf.lastOpenedAt) : 'New'}
+                      </div>
+
+                      <div
+                        className="flex items-center gap-1 shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {confirming ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteId(null);
+                                onDeletePdf(pdf.id);
+                              }}
+                              className="px-2 py-1 rounded-md bg-hanko text-[#0a0a0a] text-xs font-semibold hover:bg-hanko-dark cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-1 rounded-md bg-desk text-ink text-xs font-medium hover:bg-border-strong cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(pdf.id)}
+                            title="Remove PDF"
+                            aria-label={`Remove ${pdf.title}`}
+                            className="p-2 rounded-lg text-ink-subtle hover:text-hanko hover:bg-hanko/8 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+};
