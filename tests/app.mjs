@@ -93,7 +93,7 @@ function installHelpers() {
 }
 
 /** Opens the app in an empty library. It closes, and fails on any script error, when the test ends. */
-export async function openApp(t, { width = 1280, height = 900 } = {}) {
+export async function openApp(t, { width = 1280, height = 900, url = process.env.STUDYBUDDY_TEST_URL, userAgent } = {}) {
   const browser = await connect();
   const { browserContextId } = await browser.send('Target.createBrowserContext');
   const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId });
@@ -107,6 +107,10 @@ export async function openApp(t, { width = 1280, height = 900 } = {}) {
   });
   await Promise.all([send('Page.enable'), send('Runtime.enable')]);
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  if (userAgent) {
+    await send('Emulation.setUserAgentOverride', { userAgent });
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  }
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${installHelpers})()` });
 
@@ -140,7 +144,7 @@ export async function openApp(t, { width = 1280, height = 900 } = {}) {
       }
     },
     async load() {
-      await send('Page.navigate', { url: process.env.STUDYBUDDY_TEST_URL });
+      await send('Page.navigate', { url });
       await page.until(() => document.querySelector('h1')?.innerText === 'StudyBuddy' && !document.body.innerText.includes('Opening your study desk'));
     },
     /** Runs a function in the page and reloads for real in the same moment, as closing the tab would. */

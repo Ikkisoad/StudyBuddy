@@ -17,10 +17,13 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Smartphone,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import type { InstallWay } from '../lib/installedApp';
+import { InstallHint } from './InstallHint';
 import type { BookTab, LibraryFilter, LibraryLayout, LibrarySort, PdfMeta, StudyTimeRecord } from '../types';
 import { droppedImports, fileImports, folderImport, type DocumentImport } from '../lib/documentImport';
 import {
@@ -57,6 +60,9 @@ interface LibraryViewProps {
   onResetProgress: (id: string) => void;
   /** Whether the browser promised not to delete the library when it needs space. */
   storageKept: boolean;
+  /** How this phone or browser can add StudyBuddy as an app, if it can. */
+  installWay: InstallWay;
+  onInstall: () => void;
   studyTime: StudyTimeRecord[];
   onOpenStudyTime: () => void;
   onExportBackup: () => void;
@@ -111,6 +117,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onDeletePdf,
   onResetProgress,
   storageKept,
+  installWay,
+  onInstall,
   studyTime,
   onOpenStudyTime,
   onExportBackup,
@@ -344,6 +352,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     <p className="px-3 pt-1.5 pb-1 text-[11px] text-ink-subtle leading-snug">
                       Saves titles, tabs, progress, bookmarks, homework, study time, and notes. Book files aren’t included, so keep your copies.
                     </p>
+                    {installWay && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onInstall();
+                        }}
+                        className="w-full border-t border-border-warm mt-1 px-3 py-2 text-left text-sm text-ink hover:bg-washi flex items-center gap-2.5 transition-colors"
+                      >
+                        <Smartphone className="w-4 h-4 text-ink-muted" />
+                        Install as an app
+                      </button>
+                    )}
                     {!storageKept && (
                       <p role="note" className="px-3 pt-1.5 pb-1 text-[11px] text-ink-muted leading-snug">
                         This browser hasn’t promised to keep your library if the disk fills up. Export a backup now and then.
@@ -387,6 +408,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           {tab === 'renshuu' && <RenshuuSettings configured={renshuuConfigured} onSaveKey={onSaveRenshuuKey} />}
         </div>
         <div id="study-panel-library" role="tabpanel" aria-labelledby={`study-tab-${activeTab?.id ?? 'library'}`} hidden={tab === 'renshuu'}>
+        <InstallHint way={installWay} onInstall={onInstall} />
         {importing && importStatus && (
           <div className="mb-5 px-4 py-2.5 rounded-xl bg-paper border border-border-warm text-sm text-ink-muted flex items-center gap-2.5 card-shadow">
             <div className="w-4 h-4 rounded-full border-2 border-hanko/30 border-t-hanko animate-spin shrink-0" />

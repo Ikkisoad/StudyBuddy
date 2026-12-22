@@ -1,6 +1,24 @@
 # StudyBuddy on a phone: the choices
 
-A short study for N26, 21 December 2026. Nothing here has been built, and no account was made.
+A short study for N26, 21 December 2026. **You chose A, and it is built.** It is not online: the host
+is yours to choose, and no account was made.
+
+## Putting it online
+
+1. Choose the address with care. The phone's library belongs to it, so moving later means a new,
+   empty library (a backup carries the notes).
+2. Run `npm run build`. The `dist/` folder is the whole app.
+3. Put the contents of `dist/` on the host. For an update, do steps 2 and 3 again; the phone offers
+   it by itself.
+
+- **A host that takes an uploaded folder** (Cloudflare Pages and Netlify do) works with a private
+  repository.
+- **GitHub Pages** needs a public repository, or a paid plan. Every project page of one GitHub
+  account also shares one address as far as browsers care, so another page you publish there could
+  read StudyBuddy's library and its Renshuu key. Prefer it only if StudyBuddy is alone there.
+
+On an iPhone, add it to the Home screen before adding books: that app's library is separate from
+Safari's.
 
 ## What is true whichever way
 
@@ -43,15 +61,14 @@ in a row. That is a lot for an app you use yourself.
 **A.** It works on both kinds of phone, adds no package, and is the least work. B can still be built
 later from the same code, if you want it.
 
-What I would build for A: an icon and an app name, a small script that keeps the app's own files for
+What was planned for A, and is now built: an icon and an app name, a small script that keeps the app's own files for
 offline use, the "Add to Home screen" hint, and a phone-sized place for Geovanna. You would choose
 the host and publish it.
 
 ## What you need to decide
 
-1. A, B, C, or leave it.
-2. For A: where it is hosted, and whether the repository may be public.
-3. Android or iPhone?
+1. Where it is hosted.
+2. Android or iPhone? Both are supported; it says which one to try first.
 
 ## Not checked
 

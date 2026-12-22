@@ -183,6 +183,29 @@ body,
   --geo-top: max(0px, calc(100% - var(--sprite-size) - 2.75rem));
 }
 
+/* On a phone she waits as a small round picture in the free corner, off the page. Drag her out to see her whole. */
+@media (width < 40rem) {
+  .geo-area[data-docked="true"] {
+    --geo-x: var(--geo-phone-x) !important;
+    --sprite-size: min(2.75rem * var(--geo-scale), 7rem);
+    --geo-avatar-width: var(--sprite-size);
+    --geo-top: calc(100% - var(--sprite-size));
+  }
+
+  .geo-area[data-docked="true"] .geo-avatar {
+    overflow: hidden;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 50%;
+    background: var(--color-paper);
+  }
+
+  .geo-area[data-docked="true"] .geo-avatar .geo-sprite {
+    width: 250%;
+    height: 250%;
+    filter: none;
+  }
+}
+
 .geo-avatar {
   position: absolute;
   top: var(--geo-top);

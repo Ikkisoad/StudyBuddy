@@ -29,3 +29,17 @@ test('zoom, reading mode and PNG can be used at 375 pixels wide', async (t) => {
   await page.until(() => document.querySelectorAll('[data-page-number]').length === 3);
   assert.doesNotMatch(await page.run(() => document.querySelector('meta[name=viewport]').content), /user-scalable|maximum-scale/);
 });
+
+test('Geovanna leaves the page free on a phone, and still opens her settings', async (t) => {
+  const page = await openApp(t, { width: 375, height: 740 });
+  await page.addPdf(1);
+  await page.openBook();
+  const boxes = await page.run(() => ['[aria-label="Geovanna settings"]', '[data-page-number]', '[aria-label="Homework"]']
+    .map((selector) => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return { left, right, top, bottom }; }));
+  const [her, paper, homework] = boxes;
+  assert.ok(her.top >= paper.bottom, 'she is below the page');
+  assert.ok(her.right < homework.left, 'and beside the timer');
+  await page.click('Geovanna settings');
+  const menu = await page.run(() => { const { left, right, top, bottom } = document.querySelector('#geovanna-settings').getBoundingClientRect(); return { left, right, top, bottom }; });
+  assert.ok(menu.left >= 0 && menu.right <= 375 && menu.top >= 0 && menu.bottom <= her.top, JSON.stringify(menu));
+});

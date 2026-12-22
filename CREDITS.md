@@ -7,6 +7,7 @@ What StudyBuddy uses that isn't its own code, and under which licence.
 | What | Where | From |
 |---|---|---|
 | Geovanna | `art/geovanna/` (originals), `src/assets/geovanna/` (smaller WebP copies the app shows) | StudyBuddy's owner's own character. The sprites were made with GPT. |
+| App icons | `public/icons/` | Made by `art/icon/make-icons.mjs`: the library's 学 mark, drawn with a serif font of the PC it ran on. |
 
 ## Files from PDF.js
 

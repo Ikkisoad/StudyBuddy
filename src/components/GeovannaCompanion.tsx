@@ -67,6 +67,7 @@ export function GeovannaCompanion({
   const avatarStyle = {
     '--geo-x': position?.x ?? (prefs.corner === 'right' ? 1 : 0),
     '--geo-y': position?.y ?? 1,
+    '--geo-phone-x': prefs.corner === 'right' ? 0 : 1,
     '--geo-scale': prefs.size / 100,
   } as CSSProperties;
 

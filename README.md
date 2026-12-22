@@ -22,6 +22,12 @@ Titles, tabs, progress, bookmarks, homework, study time and everything you wrote
 
 Your library belongs to one browser and one address, `http://localhost:5173`. Clearing that browser's site data deletes it.
 
+## On a phone
+
+`npm run build` makes a `dist/` folder that any host for plain files can serve over HTTPS, in any folder. Open that address on the phone and add it to the Home screen: it then opens like an app, without a connection too. A new version is fetched in the background and starts when you press **Update**.
+
+The phone has its own library. A backup carries your notes over; add the book files again there. [docs/phone-app.md](docs/phone-app.md) has the choices for hosting.
+
 ## Getting Started
 
 ```bash

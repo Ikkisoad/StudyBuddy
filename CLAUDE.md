@@ -20,6 +20,9 @@ npm run build       # typecheck, then a production build into dist/
 - **Never try things out on `localhost:5173`.** The browser keeps the owner's library under that
   exact address. Use another port (`npx vite --port 5291 --strictPort`), which starts empty, and
   a page you made yourself, never the owner's books.
+- **`npm run dev` never registers the service worker** (`pwa/worker.js`); only a build does. On
+  `localhost:5173` it would go on serving old code. The build writes `sw.js` with a list of every
+  file, so nothing is listed by hand.
 - **Never change the port or the host the app runs on** without a way to carry the library over:
   a new address is a new, empty library.
 - Before a commit: `npm run typecheck`, `npm test` and `npm run build` pass, and a change to what is
@@ -45,6 +48,7 @@ npm run build       # typecheck, then a production build into dist/
 | `src/lib/ink.ts` | Drawing and erasing strokes, and drawing notes for the PNG export |
 | `src/lib/homework.ts`, `studySession.ts`, `studyTime.ts`, `format.ts`, `titleUtils.ts` | Pure rules, with no browser needed |
 | `src/lib/renshuu.ts`, `renshuuKey.ts` | The Renshuu dictionary API; its encrypted key |
+| `src/lib/installedApp.ts`, `pwa/`, `public/manifest.webmanifest` | The app on a phone: installing, offline use, updates |
 | `tests/` | The tests, and what runs them |
 | `public/` | PDF.js's own character maps, fonts and decoders, with their licences |
 

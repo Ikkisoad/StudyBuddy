@@ -29,6 +29,7 @@ import { prepareImagePages } from './lib/imageDocument';
 import { readReaderZoom, storeReaderZoom, type ReaderZoom } from './lib/readerZoom';
 import { loadRenshuuKey, storeRenshuuKey } from './lib/renshuuKey';
 import { addToStudyTime, studyDay } from './lib/studyTime';
+import { askToInstall, keepForOffline, watchInstallWay, type InstallWay } from './lib/installedApp';
 import { saveLeftWork } from './lib/unsaved';
 import type { BookTab, PdfMeta, StudyTimeRecord } from './types';
 
@@ -52,6 +53,8 @@ export const App: React.FC = () => {
   const [geovannaQuiet, setGeovannaQuiet] = useState(false);
   const [libraryNotice, setLibraryNotice] = useState<LibraryNotice>(null);
   const [storageKept, setStorageKept] = useState(true);
+  const [installWay, setInstallWay] = useState<InstallWay>(null);
+  const [update, setUpdate] = useState<{ start: () => void } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const readerNavigation = useRef<ReaderNavigation>(null);
   const activePdf = pdfs.find((pdf) => pdf.id === readerLocation?.pdfId);
@@ -98,6 +101,8 @@ export const App: React.FC = () => {
   }, [showToast]);
 
   useEffect(() => watchLibraryNotices(setLibraryNotice), []);
+  useEffect(() => watchInstallWay(setInstallWay), []);
+  useEffect(() => keepForOffline((start) => setUpdate({ start })), []);
 
   useEffect(() => {
     void saveLeftWork(saveUnsavedWork).then(refreshLibrary);
@@ -107,6 +112,15 @@ export const App: React.FC = () => {
     loadRenshuuKey().then(setRenshuuKey, (error) => console.error('Failed to read the Renshuu key', error));
     navigator.storage?.persisted?.().then(setStorageKept, () => {});
   }, []);
+
+  const install = useCallback(() => {
+    if (installWay === 'by-hand') {
+      showToast('Tap Share, then “Add to Home Screen”. That app has its own library, separate from Safari’s.');
+      return;
+    }
+    setInstallWay(null);
+    askToInstall().catch((error) => console.error('Could not ask to install', error));
+  }, [installWay, showToast]);
 
   const handleImport = useCallback(
     async (imports: DocumentImport[]) => {
@@ -406,6 +420,8 @@ export const App: React.FC = () => {
           onDeletePdf={handleDeletePdf}
           onResetProgress={(id) => void handleResetProgress(id)}
           storageKept={storageKept}
+          installWay={installWay}
+          onInstall={install}
           studyTime={studyTime}
           onOpenStudyTime={() => setStudyTimeOpen(true)}
           onExportBackup={handleExportBackup}
@@ -450,6 +466,14 @@ export const App: React.FC = () => {
               </button>
             </>
           ) : 'StudyBuddy is being updated. Close its other tabs to go on.'}
+        </div>
+      )}
+
+      {update && !libraryNotice && !activePdf && (
+        <div role="status" className="fixed inset-x-0 top-0 z-[110] flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-hanko px-4 py-3 text-sm font-semibold text-[#0a0a0a]">
+          A new version of StudyBuddy is ready.
+          <button type="button" onClick={update.start} className="rounded-lg bg-[#0a0a0a] px-3 py-1.5 text-xs text-[#fafafa] cursor-pointer">Update</button>
+          <button type="button" onClick={() => setUpdate(null)} className="px-1 py-1.5 text-xs underline underline-offset-3 cursor-pointer">Later</button>
         </div>
       )}
 

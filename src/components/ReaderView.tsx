@@ -932,7 +932,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   };
 
   return (
-    <div className="h-screen flex flex-col bg-desk overflow-hidden">
+    <div className="h-dvh flex flex-col bg-desk overflow-hidden">
       {/* Top Reader Header */}
       <header className="min-h-14 shrink-0 bg-paper border-b border-border-warm px-3 sm:px-4 lg:h-14 flex items-center justify-between gap-2 max-lg:flex-wrap max-lg:py-2 z-30">
         {/* Left: Back + Sidebar + Editable Title */}
@@ -1424,7 +1424,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           onPointerUp={handleDeskPointerUp}
           onPointerCancel={handleDeskPointerUp}
           onPointerDownCapture={() => setAnswersActive(false)}
-          className={`col-start-2 row-start-1 overflow-auto px-3 sm:px-7 py-6 flex flex-col items-safe-center ${
+          className={`col-start-2 row-start-1 overflow-auto px-3 sm:px-7 py-6 max-sm:pb-16 flex flex-col items-safe-center ${
             spacePanning ? 'cursor-grab active:cursor-grabbing' : ''
           }`}
         >

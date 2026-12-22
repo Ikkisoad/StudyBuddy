@@ -50,7 +50,6 @@ The queue at a glance, in its order.
 **Tier D**
 
 **Tier E**
-- N26 (L) - StudyBuddy as a phone app (waiting on your choice)
 
 #### Added, by date
 
@@ -100,11 +99,7 @@ they are, and a book still counts as Done at its last page.
 
 #### E. Lower priority for now
 - N11. Zoom and reading mode on phones and small tablets. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n11)).
-- <a id="n26"></a>N26. **StudyBuddy as a phone app (L).** Added 21 December 2026, from the same answer.
-  After N11. A phone would have its own library, and the app would have to be put online or
-  packaged for a store, so it starts with a short study and your choice between them.
-  - **Studied (21 December 2026):** [the choices](docs/phone-app.md). It waits for your answer in
-    QUESTIONS.md.
+- N26. StudyBuddy as a phone app. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n26)).
 
 ### Loose ends
 Bugs and gaps found while building something else, not fixed on the way.

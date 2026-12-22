@@ -361,3 +361,25 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     width, on a second or third row when it is narrow, and two fingers can enlarge the page.
     - **Tests:** every button can be reached at 375 pixels wide, nothing sticks out, and zoom
       enlarges the page. Not tried on a real phone.
+
+### <a id="n26"></a>N26. StudyBuddy as a phone app
+
+- N26. **StudyBuddy as a phone app (L).** Added 21 December 2026, from the same answer.
+  After N11. A phone would have its own library, and the app would have to be put online or
+  packaged for a store, so it starts with a short study and your choice between them.
+  - **Studied (21 December 2026):** [the choices](phone-app.md). **You answered:** "Installable
+    web app".
+  - ✅ **Built (21 December 2026, by Opus 5.6).** A built copy can be added to a phone's Home screen,
+    opens without a connection, and offers new versions with an **Update** button. It isn't online
+    yet: that is your choice of host.
+    - The library shows how to add it, once, on a phone or tablet; it stays in the **⋮** menu.
+    - An update fetches only the files that changed. One that isn't complete changes nothing.
+    - On a phone Geovanna waits as a small round picture beside the timer, off the page.
+    - `npm run dev` does none of this, so the library on the PC works as before.
+    - **Tests:** the built app reads a book with its host stopped, an incomplete and a complete
+      update with a note not saved yet, the tip on iPhone and Android, and Geovanna's place.
+    - **Not tried:** a real phone, saving a backup or a PNG from the Home screen app, and Renshuu from
+      another address.
+    - **Known gap:** without a connection the text uses the phone's own fonts, because Google's
+      aren't kept.
+    - **For you to decide:** where it is hosted ([the steps](phone-app.md)).

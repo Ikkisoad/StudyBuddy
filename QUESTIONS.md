@@ -17,8 +17,8 @@ taken in. So save, then say so.
   be possible to put it in several?
 
 **Tier E**
-- [N26](ROADMAP.md#n26) (phone app). The choices are in [docs/phone-app.md](docs/phone-app.md). I
-  recommend A, a web app you add to the phone's Home screen.
-  - A, B, C, or leave it?
-  - For A, where should it be hosted, and may the repository be public?
+- [N26](docs/roadmap-built.md#n26) (phone app). It is built and needs a place online. I recommend a
+  host that takes an uploaded folder, such as Cloudflare Pages: the repository stays private.
+  [docs/phone-app.md](docs/phone-app.md) has the steps.
+  - Where should it be hosted?
   - Android or iPhone?
