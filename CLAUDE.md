@@ -35,7 +35,7 @@ npm run build       # typecheck, then a production build into dist/
 | Where | What |
 |---|---|
 | `src/App.tsx` | The app's state: which book is open, imports, homework, backup, toasts |
-| `src/components/LibraryView.tsx` | The library, its filters, and the Renshuu tab |
+| `src/components/LibraryView.tsx`, `LibraryTabs.tsx` | The library, its tabs, its filters, and the Renshuu tab |
 | `src/components/ReaderView.tsx` | The reader: toolbar, zoom, shortcuts, undo, saving, reading modes |
 | `src/components/PdfPageSurface.tsx` | One page: its picture, text layer, ink and text notes. Also the answer sheet |
 | `src/components/HomeworkDialog.tsx`, `GeovannaCompanion.tsx` | Homework; the companion and study timer |
@@ -51,14 +51,15 @@ npm run build       # typecheck, then a production build into dist/
 
 This is the part that can't be rebuilt. Be careful with it.
 
-- IndexedDB `studybuddy-japanese-pdf`, version 2: `pdfs` (titles, progress, bookmarks, homework,
+- IndexedDB `studybuddy-japanese-pdf`, version 3: `pdfs` (titles, progress, bookmarks, homework,
   cover), `pdfFiles` (a `Blob` for a PDF, or an `ArrayBuffer` until an old one is next opened; a list
   of image blobs for a folder) and
-  `annotations` (one record per page, `<book>:<page>` or `<book>:answer:<page>`).
+  `annotations` (one record per page, `<book>:<page>` or `<book>:answer:<page>`),
+  `tabs` (the owner's own library tabs; a book's `tabId` says which one it is in) and `studyTime`.
 - Positions and widths of ink and notes are fractions of the page, never pixels.
 - Records written by older versions must keep opening. A new field is optional and has a default
   where it is read. A change to the stores raises `DB_VERSION` with a tested upgrade.
-- A backup (JSON) holds the `pdfs` and `annotations` records. It leaves out the book files,
+- A backup (JSON) holds the `pdfs`, `annotations` and `tabs` records. It leaves out the book files,
   covers, preferences and the Renshuu key. A change to what is stored is also made in the backup,
   its restore and its checks.
 - A restored book whose file isn't here has `needsFile`. Adding a file of the same size and page

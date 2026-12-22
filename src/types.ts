@@ -3,6 +3,14 @@ export type ToolType = 'select' | 'pen' | 'highlighter' | 'text' | 'eraser';
 export type ViewMode = 'single' | 'continuous';
 
 
+/** A tab the user made in the library, to keep some of their books in. */
+export interface BookTab {
+  id: string;
+  name: string;
+  /** Tabs are shown from the lowest to the highest */
+  order: number;
+}
+
 export type LibraryFilter = 'all' | 'reading' | 'completed' | 'unstarted';
 
 export type LibrarySort = 'recent' | 'title' | 'progress' | 'added';
@@ -36,6 +44,8 @@ export interface PdfMeta {
   homeworkPages?: HomeworkPage[];
   /** Number of pages that currently have at least one annotation */
   annotatedPages: number[];
+  /** The user's tab this book is in. Every book is also in the Library tab. */
+  tabId?: string;
   /** Optional short study note or category tag */
   tag?: string;
   addedAt: number;
@@ -103,4 +113,6 @@ export interface StudyBackup {
   exportedAt: number;
   pdfs: Array<Omit<PdfMeta, 'thumbnailDataUrl'>>;
   annotations: PageAnnotationsRecord[];
+  /** Missing in backups from before version 1.4 */
+  tabs?: BookTab[];
 }

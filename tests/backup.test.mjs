@@ -1,7 +1,7 @@
 // Backup and restore. A restore must bring everything back, or change nothing.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkStudyBackup, findSameFile } from '../src/lib/backup.ts';
+import { checkStudyBackup, findSameFile, mergeTabs } from '../src/lib/backup.ts';
 import { openApp } from './app.mjs';
 
 const toast = (page, words) => page.until((text) => document.querySelector('[role=status][aria-live]')?.innerText.includes(text), words);
@@ -106,7 +106,7 @@ test('every damaged part of a backup is noticed', () => {
   const good = { version: 1, exportedAt: 1, pdfs: [book], annotations: [{ key: 'a:1', pdfId: 'a', pageNumber: 1, annotations: [], updatedAt: 1 }] };
   assert.equal(checkStudyBackup(good), good, 'fields added later are optional');
   for (const change of [{ version: 2 }, { pdfs: [null] }, { pdfs: [{ ...book, title: 3 }] }, { pdfs: [{ ...book, bookmarks: 'x' }] },
-    { pdfs: [{ ...book, homeworkPages: [{ page: 1 }] }] }, { annotations: undefined }, { annotations: [{ pdfId: 'a', pageNumber: 'answer:x', annotations: [] }] }]) {
+    { pdfs: [{ ...book, homeworkPages: [{ page: 1 }] }] }, { pdfs: [{ ...book, tabId: 1 }] }, { tabs: [{ id: 'm', order: 0 }] }, { tabs: {} }, { annotations: undefined }, { annotations: [{ pdfId: 'a', pageNumber: 'answer:x', annotations: [] }] }]) {
     assert.throws(() => checkStudyBackup({ ...good, ...change }), /Invalid/, JSON.stringify(change));
   }
 });
@@ -116,4 +116,12 @@ test('the same file is known by size and pages, then by name', () => {
   assert.equal(findSameFile(file, [{ ...file, pageCount: 3 }, { ...file, fileSize: 11 }, { ...file, sourceType: 'images' }]), undefined);
   const copies = [{ ...file, fileName: 'b.pdf' }, { ...file, sourceType: 'pdf' }];
   assert.equal(findSameFile(file, copies), copies[1]);
+});
+
+test('tabs from a backup join the ones here by ID, then by name', () => {
+  const here = [{ id: 'a', name: 'Manga', order: 0 }, { id: 'b', name: 'Mine', order: 1 }, { id: 'c', name: 'Old name', order: 2 }];
+  const { tabs, ids } = mergeTabs(here, [{ id: 'x', name: 'Manga', order: 5 }, { id: 'c', name: 'Grammar', order: 1 }, { id: 'y', name: 'New', order: 7 }]);
+  assert.deepEqual(tabs.map(({ id, name }) => `${id} ${name}`), ['c Grammar', 'a Manga', 'y New', 'b Mine']);
+  assert.deepEqual(tabs.map(({ order }) => order), [0, 1, 2, 3]);
+  assert.deepEqual([...ids], [['c', 'c'], ['x', 'a'], ['y', 'y']]);
 });

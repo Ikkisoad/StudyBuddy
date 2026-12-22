@@ -49,7 +49,7 @@ test('a version 1 library is upgraded with nothing lost, and its book opens', as
   await page.run(() => window.old.close());
   await page.load();
   assert.deepEqual(await contents(page), before);
-  assert.deepEqual(await page.stored('studyTime'), []);
+  assert.deepEqual(await Promise.all(['studyTime', 'tabs'].map(page.stored)), [[], []]);
   await page.openBook('Old book');
   assert.equal(await page.run(() => document.querySelector('[aria-label="Current page number"]').value), '2');
   // Opening it once stores its file in the form that can be read in parts.

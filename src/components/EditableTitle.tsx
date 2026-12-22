@@ -90,7 +90,7 @@ export const EditableTitle: React.FC<EditableTitleProps> = ({
             e.preventDefault();
             commit();
           }}
-          title="Save title"
+          title="Save"
           aria-label="Save title"
           className="p-1 rounded-md text-hanko hover:bg-hanko/15 transition-colors shrink-0 cursor-pointer"
         >
@@ -130,7 +130,7 @@ export const EditableTitle: React.FC<EditableTitleProps> = ({
           e.stopPropagation();
           setEditing(true);
         }}
-        title="Rename PDF"
+        title="Rename"
         aria-label={ariaLabel}
         className={`p-1 rounded-md text-ink-muted hover:text-hanko hover:bg-white/8 transition-all shrink-0 cursor-pointer ${
           alwaysShowEdit

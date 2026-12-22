@@ -291,4 +291,23 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     - **Try by hand:** one of your Japanese PDFs. Scans have no text to select. Vertical text was
       not tried.
 
+### <a id="n23"></a>N23. Library tabs with your own names
+
+- N23. **Library tabs with your own names (M).** Added 21 December 2026, from the
+  dashboard: "Add a feature where the user can create tabs with custom name, in which they can
+  store their items. So users can have a tab with only mangá, another with only study PDFs."
+  - Tabs can be added, renamed, reordered and removed; removing one never removes its books.
+  - Tabs are part of the backup.
+  - **Done when:** books can be put in a tab from the library, the tab shows only those, and it is
+    all there after a reload and a restore.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** **+** next to the tabs makes one with your name for
+    it. Choose the tab on a book's card, or add books while it is open. Inside a tab you can rename
+    it, move it left or right, or remove it; its books stay in **Library**, which always shows
+    everything. Closing a book goes back to the tab you opened it from.
+    - Tabs are in the backup. Restoring joins tabs with the same name, and a backup from before tabs
+      leaves yours alone.
+    - **Tests:** adding, filling, renaming, moving and removing, arrow keys, a reload, and a restore
+      into another library.
+    - **For you to decide:** a book is in one tab at a time. Say if you want it in several.
+
 ## E. Lower priority for now

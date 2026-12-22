@@ -48,7 +48,6 @@ The queue at a glance, in its order.
 **Tier C**
 
 **Tier D**
-- N23 (M) - library tabs with your own names
 - N24 (M) - CBZ manga files
 - N25 (M) - study time is kept
 
@@ -98,13 +97,7 @@ they are, and a book still counts as Done at its last page.
 
 #### D. New features (last)
 - N22. Look up words selected in a PDF. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n22)).
-- <a id="n23"></a>N23. **Library tabs with your own names (M).** Added 21 December 2026, from the
-  dashboard: "Add a feature where the user can create tabs with custom name, in which they can
-  store their items. So users can have a tab with only mangá, another with only study PDFs."
-  - Tabs can be added, renamed, reordered and removed; removing one never removes its books.
-  - Tabs are part of the backup.
-  - **Done when:** books can be put in a tab from the library, the tab shows only those, and it is
-    all there after a reload and a restore.
+- N23. Library tabs with your own names. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n23)).
 - <a id="n24"></a>N24. **CBZ manga files (M).** Added 21 December 2026, from your answer: "Add support
   to CBZ files".
   - A CBZ is a ZIP of page images. The browser can unpack it with no new package.

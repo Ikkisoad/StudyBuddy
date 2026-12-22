@@ -1,15 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GeovannaCompanion } from './components/GeovannaCompanion';
 import { HomeworkDialog } from './components/HomeworkDialog';
-import { LibraryView, type LibraryTab } from './components/LibraryView';
+import { LibraryView } from './components/LibraryView';
 import { ReaderView, type HomeworkPageRequest, type ReaderNavigation } from './components/ReaderView';
 import { useGeovannaPreferences } from './hooks/useGeovannaPreferences';
 import {
   deletePdf,
+  deleteTab,
   exportStudyBackup,
   importStudyBackup,
   listPdfs,
+  listTabs,
   saveNewDocument,
+  saveTabs,
   updateHomework,
   updatePdfMeta,
   watchLibraryNotices,
@@ -21,7 +24,7 @@ import type { HomeworkChange, HomeworkReaction } from './lib/homework';
 import { prepareImageFolder } from './lib/imageDocument';
 import { readReaderZoom, storeReaderZoom, type ReaderZoom } from './lib/readerZoom';
 import { loadRenshuuKey, storeRenshuuKey } from './lib/renshuuKey';
-import type { PdfMeta } from './types';
+import type { BookTab, PdfMeta } from './types';
 
 export const App: React.FC = () => {
   const [pdfs, setPdfs] = useState<PdfMeta[]>([]);
@@ -29,7 +32,9 @@ export const App: React.FC = () => {
   const [importing, setImporting] = useState(false);
   const [importStatus, setImportStatus] = useState<string | undefined>();
   const importInProgress = useRef(false);
-  const [libraryTab, setLibraryTab] = useState<LibraryTab>('library');
+  /** 'library', 'renshuu', or the ID of one of the user's tabs. */
+  const [libraryTab, setLibraryTab] = useState('library');
+  const [tabs, setTabs] = useState<BookTab[]>([]);
   const [renshuuKey, setRenshuuKey] = useState('');
   const [readerLocation, setReaderLocation] = useState<{ pdfId: string; request?: HomeworkPageRequest } | null>(null);
   const [readerZoom, setReaderZoom] = useState(readReaderZoom);
@@ -72,8 +77,9 @@ export const App: React.FC = () => {
 
   const refreshLibrary = useCallback(async () => {
     try {
-      const items = await listPdfs();
+      const [items, savedTabs] = await Promise.all([listPdfs(), listTabs()]);
       setPdfs(items);
+      setTabs(savedTabs);
     } catch (err) {
       console.error('Failed to load library', err);
       showToast('Could not open local browser storage.');
@@ -102,7 +108,9 @@ export const App: React.FC = () => {
       }
 
       importInProgress.current = true;
-      setLibraryTab('library');
+      setLibraryTab((tab) => tab === 'renshuu' ? 'library' : tab);
+      // Books added while one of the user's tabs is open go into it.
+      const tabId = tabs.find(({ id }) => id === libraryTab)?.id;
       setImporting(true);
       let importedCount = 0;
       let reunitedCount = 0;
@@ -130,6 +138,7 @@ export const App: React.FC = () => {
               maxPageReached: 1,
               bookmarks: [],
               annotatedPages: [],
+              tabId,
               addedAt: now,
               lastOpenedAt: now,
             };
@@ -164,7 +173,7 @@ export const App: React.FC = () => {
       }
       showToast(importedCount ? [added, reunited, skippedMessage, errorMessage].filter(Boolean).join(' ') : errorMessage);
     },
-    [showToast]
+    [libraryTab, showToast, tabs]
   );
 
   const handleRenamePdf = useCallback(
@@ -183,6 +192,54 @@ export const App: React.FC = () => {
     setPdfs((prev) => prev.map((pdf) => pdf.id === id ? updated : pdf));
     showToast(`“${updated.title}” is back at page 1. Its notes, bookmarks and homework are kept.`);
   };
+
+  const changeTabs = async (change: () => Promise<void>) => {
+    try {
+      await change();
+    } catch (error) {
+      console.error('Failed to save the tabs', error);
+      showToast('Could not save your tabs.');
+    }
+  };
+
+  const addTab = (name: string) => changeTabs(async () => {
+    const existing = tabs.find((tab) => tab.name === name);
+    const tab = existing ?? { id: createId(), name, order: Math.max(-1, ...tabs.map(({ order }) => order)) + 1 };
+    if (!existing) {
+      await saveTabs([tab]);
+      setTabs([...tabs, tab]);
+    }
+    setLibraryTab(tab.id);
+  });
+
+  const renameTab = (id: string, name: string) => changeTabs(async () => {
+    const renamed = tabs.filter((tab) => tab.id === id).map((tab) => ({ ...tab, name }));
+    await saveTabs(renamed);
+    setTabs(tabs.map((tab) => tab.id === id ? renamed[0] : tab));
+  });
+
+  const moveTab = (id: string, by: -1 | 1) => changeTabs(async () => {
+    const from = tabs.findIndex((tab) => tab.id === id);
+    if (!tabs[from + by]) return;
+    const moved = [...tabs];
+    [moved[from], moved[from + by]] = [moved[from + by], moved[from]];
+    const ordered = moved.map((tab, order) => ({ ...tab, order }));
+    await saveTabs(ordered);
+    setTabs(ordered);
+  });
+
+  const removeTab = (id: string) => changeTabs(async () => {
+    await deleteTab(id);
+    setTabs(tabs.filter((tab) => tab.id !== id));
+    setPdfs((prev) => prev.map((pdf) => pdf.tabId === id ? { ...pdf, tabId: undefined } : pdf));
+    setLibraryTab('library');
+    showToast('Removed the tab. Its books are still in your library.');
+  });
+
+  const putInTab = (pdfId: string, tabId: string | undefined) => changeTabs(async () => {
+    const updated = await updatePdfMeta(pdfId, { tabId });
+    if (updated) setPdfs((prev) => prev.map((pdf) => pdf.id === pdfId ? updated : pdf));
+  });
 
   const handleDeletePdf = useCallback(
     async (id: string) => {
@@ -308,10 +365,7 @@ export const App: React.FC = () => {
           onSaveHomeworkPage={(pdfId, page) => void saveCurrentHomeworkPage(pdfId, page)}
           onCompleteHomeworkPage={(pdfId, page) => handleHomeworkChange(pdfId, { type: 'set-done', page, done: true })}
           onOpenHomework={openHomework}
-          onBack={() => {
-            setLibraryTab('library');
-            setReaderLocation(null);
-          }}
+          onBack={() => setReaderLocation(null)}
           onMetaUpdated={handleMetaUpdated}
           onNotify={showToast}
         />
@@ -320,6 +374,12 @@ export const App: React.FC = () => {
           pdfs={pdfs}
           tab={libraryTab}
           onTabChange={setLibraryTab}
+          tabs={tabs}
+          onAddTab={(name) => void addTab(name)}
+          onRenameTab={(id, name) => void renameTab(id, name)}
+          onMoveTab={(id, by) => void moveTab(id, by)}
+          onRemoveTab={(id) => void removeTab(id)}
+          onPutInTab={(pdfId, tabId) => void putInTab(pdfId, tabId)}
           renshuuConfigured={Boolean(renshuuKey)}
           onSaveRenshuuKey={saveRenshuuKey}
           loading={loading}

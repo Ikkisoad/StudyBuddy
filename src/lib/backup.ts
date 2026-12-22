@@ -1,4 +1,4 @@
-import type { Annotation, PageAnnotationsRecord, PdfMeta, StudyBackup } from '../types';
+import type { Annotation, BookTab, PageAnnotationsRecord, PdfMeta, StudyBackup } from '../types';
 
 type BackupBook = StudyBackup['pdfs'][number];
 
@@ -31,6 +31,7 @@ function isBook(value: unknown): value is BackupBook {
     isNumber(value.addedAt) && isNumber(value.lastOpenedAt) &&
     isOptional(value.sourceType, (type) => type === 'pdf' || type === 'images') &&
     isOptional(value.tag, (tag) => typeof tag === 'string') &&
+    isOptional(value.tabId, (tabId) => typeof tabId === 'string') &&
     isOptional(value.bookmarks, (pages) => isListOf(pages, isPage)) &&
     isOptional(value.annotatedPages, (pages) => isListOf(pages, isPage)) &&
     isOptional(value.homeworkPages, (items) => isListOf(items, (item) =>
@@ -53,12 +54,36 @@ function isAnnotatedPage(value: unknown): value is PageAnnotationsRecord {
     isListOf(value.annotations, isAnnotation);
 }
 
+function isTab(value: unknown): value is BookTab {
+  return isRecord(value) && typeof value.id === 'string' && value.id !== '' &&
+    typeof value.name === 'string' && value.name.trim() !== '' && isNumber(value.order);
+}
+
 /** Checks a whole backup file before any of it is used. Throws if any part is damaged. */
 export function checkStudyBackup(value: unknown): StudyBackup {
-  if (!isRecord(value) || value.version !== 1 || !isListOf(value.pdfs, isBook) || !isListOf(value.annotations, isAnnotatedPage)) {
+  if (!isRecord(value) || value.version !== 1 || !isListOf(value.pdfs, isBook) || !isListOf(value.annotations, isAnnotatedPage) ||
+      !isOptional(value.tabs, (tabs) => isListOf(tabs, isTab))) {
     throw new Error('Invalid StudyBuddy backup file.');
   }
   return value as unknown as StudyBackup;
+}
+
+/**
+ * Joins a backup's tabs with the ones here: the same tab by ID, or else by name. The backup's names
+ * and order win, and tabs it doesn't have go last. `ids` leads from the backup's tabs to the result's.
+ */
+export function mergeTabs(here: BookTab[], incoming: BookTab[]): { tabs: BookTab[]; ids: Map<string, string> } {
+  const byOrder = (a: BookTab, b: BookTab) => a.order - b.order;
+  const left = new Map([...here].sort(byOrder).map((tab) => [tab.id, tab]));
+  const ids = new Map(incoming.filter(({ id }) => left.has(id)).map(({ id }) => [id, id]));
+  const free = [...left.values()].filter(({ id }) => !ids.has(id));
+  const tabs = [...incoming].sort(byOrder).map(({ id, name }) => {
+    const sameName = ids.has(id) ? undefined : free.find((tab) => tab.name === name);
+    if (sameName) free.splice(free.indexOf(sameName), 1);
+    ids.set(id, sameName?.id ?? id);
+    return { id: sameName?.id ?? id, name };
+  });
+  return { tabs: [...tabs, ...free].map(({ id, name }, order) => ({ id, name, order })), ids };
 }
 
 type BookFile = Pick<PdfMeta, 'fileName' | 'fileSize' | 'pageCount' | 'sourceType'>;

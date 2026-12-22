@@ -5,6 +5,7 @@ A local-first web app for studying Japanese with PDFs and manga folders. Read, w
 ## Features
 
 - **Library** — Add PDFs or choose **Add image folder** to import a manga. You can also drop a folder onto the library. PNG, JPG, and JPEG pages, including those in chapter subfolders, are sorted by name with numbers in order (1, 2, 10). Each book has an editable title, cover, reading progress, and annotation and bookmark counts.
+- **Your Own Tabs** — Press **+** next to the library's tabs to make one, such as *Manga*, and choose it on a book's card. Books added while a tab is open go into it. Every book is also in **Library**, and removing a tab never removes its books.
 - **Automatic Last-Page Tracking** — Resume where you left off in single-page or continuous scroll mode.
 - **Page Annotations** — Use the pressure-sensitive **Pen**, translucent **Highlighter**, draggable **Text Notes** with Japanese IME support, and drag **Eraser**. Undo or redo changes per page and toggle ink visibility for self-testing.
 - **Answer Sheets** — Open **Answers** to annotate a blank sheet for the current page. Answers save automatically and are included in study backups.
@@ -16,7 +17,7 @@ A local-first web app for studying Japanese with PDFs and manga folders. Read, w
 
 ### What a backup holds
 
-Titles, progress, bookmarks, homework and everything you wrote. It does **not** hold the PDFs and images themselves, so keep your own copies. After restoring in a new browser, add each file again and its notes come back by themselves.
+Titles, tabs, progress, bookmarks, homework and everything you wrote. It does **not** hold the PDFs and images themselves, so keep your own copies. After restoring in a new browser, add each file again and its notes come back by themselves.
 
 Your library belongs to one browser and one address, `http://localhost:5173`. Clearing that browser's site data deletes it.
 

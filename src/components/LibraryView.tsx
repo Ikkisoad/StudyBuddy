@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   Bookmark,
   BookOpen,
   CheckCircle2,
@@ -18,7 +20,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { LibraryFilter, LibraryLayout, LibrarySort, PdfMeta } from '../types';
+import type { BookTab, LibraryFilter, LibraryLayout, LibrarySort, PdfMeta } from '../types';
 import { droppedImports, folderImport, pdfImports, type DocumentImport } from '../lib/documentImport';
 import {
   formatFileSize,
@@ -27,19 +29,20 @@ import {
   getStudyStatus,
 } from '../lib/format';
 import { EditableTitle } from './EditableTitle';
+import { LibraryTabs } from './LibraryTabs';
 import { RenshuuSettings } from './RenshuuSettings';
-
-const LIBRARY_TABS = [
-  { id: 'library', label: 'Library' },
-  { id: 'renshuu', label: 'Renshuu' },
-] as const;
-
-export type LibraryTab = (typeof LIBRARY_TABS)[number]['id'];
 
 interface LibraryViewProps {
   pdfs: PdfMeta[];
-  tab: LibraryTab;
-  onTabChange: (tab: LibraryTab) => void;
+  /** 'library', 'renshuu', or the ID of one of the user's tabs. */
+  tab: string;
+  onTabChange: (tab: string) => void;
+  tabs: BookTab[];
+  onAddTab: (name: string) => void;
+  onRenameTab: (id: string, name: string) => void;
+  onMoveTab: (id: string, by: -1 | 1) => void;
+  onRemoveTab: (id: string) => void;
+  onPutInTab: (pdfId: string, tabId: string | undefined) => void;
   renshuuConfigured: boolean;
   onSaveRenshuuKey: (key: string) => Promise<void>;
   loading: boolean;
@@ -61,10 +64,38 @@ function openLabel(pdf: PdfMeta): string {
   return `Open ${pdf.title}, page ${pdf.lastPage} of ${pdf.pageCount}`;
 }
 
+interface TabPickerProps {
+  pdf: PdfMeta;
+  tabs: BookTab[];
+  onPutInTab: (pdfId: string, tabId: string | undefined) => void;
+}
+
+function TabPicker({ pdf, tabs, onPutInTab }: TabPickerProps) {
+  if (tabs.length === 0) return null;
+  return (
+    <select
+      value={tabs.some(({ id }) => id === pdf.tabId) ? pdf.tabId : ''}
+      onChange={(e) => onPutInTab(pdf.id, e.target.value || undefined)}
+      onClick={(e) => e.stopPropagation()}
+      aria-label={`Tab for ${pdf.title}`}
+      className="h-6 w-fit max-w-full truncate rounded-md border border-border-warm bg-washi px-1 text-[11px] text-ink-muted hover:text-ink cursor-pointer"
+    >
+      <option value="">No tab</option>
+      {tabs.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+    </select>
+  );
+}
+
 export const LibraryView: React.FC<LibraryViewProps> = ({
   pdfs,
   tab,
   onTabChange,
+  tabs,
+  onAddTab,
+  onRenameTab,
+  onMoveTab,
+  onRemoveTab,
+  onPutInTab,
   renshuuConfigured,
   onSaveRenshuuKey,
   loading,
@@ -92,24 +123,28 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const folderInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
 
+  const activeTab = tabs.find(({ id }) => id === tab);
+  const [confirmTab, setConfirmTab] = useState<string | null>(null);
+  const books = useMemo(() => activeTab ? pdfs.filter((pdf) => pdf.tabId === activeTab.id) : pdfs, [activeTab, pdfs]);
+
   const stats = useMemo(() => {
     let reading = 0;
     let completed = 0;
     let totalAnnotatedPages = 0;
     let totalPagesReached = 0;
-    for (const p of pdfs) {
+    for (const p of books) {
       const s = getStudyStatus(p.lastPage, p.pageCount, p.lastOpenedAt, p.addedAt);
       if (s === 'reading') reading += 1;
       if (s === 'completed') completed += 1;
       totalAnnotatedPages += p.annotatedPages?.length ?? 0;
       totalPagesReached += Math.min(p.lastPage, p.pageCount);
     }
-    return { total: pdfs.length, reading, completed, totalAnnotatedPages, totalPagesReached };
-  }, [pdfs]);
+    return { total: books.length, reading, completed, totalAnnotatedPages, totalPagesReached };
+  }, [books]);
 
   const filteredPdfs = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = pdfs.filter((pdf) => {
+    const list = books.filter((pdf) => {
       if (filter !== 'all') {
         const status = getStudyStatus(pdf.lastPage, pdf.pageCount, pdf.lastOpenedAt, pdf.addedAt);
         if (status !== filter) return false;
@@ -139,7 +174,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     });
 
     return list;
-  }, [pdfs, search, filter, sort]);
+  }, [books, search, filter, sort]);
 
   const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault();
@@ -301,7 +336,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       Restore backup (JSON)
                     </button>
                     <p className="px-3 pt-1.5 pb-1 text-[11px] text-ink-subtle leading-snug">
-                      Saves titles, progress, bookmarks, homework, and notes. Book files aren’t included, so keep your copies.
+                      Saves titles, tabs, progress, bookmarks, homework, and notes. Book files aren’t included, so keep your copies.
                     </p>
                     {!storageKept && (
                       <p role="note" className="px-3 pt-1.5 pb-1 text-[11px] text-ink-muted leading-snug">
@@ -337,37 +372,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </button>
           </div>
         </div>
-        <div
-          role="tablist"
-          aria-label="StudyBuddy"
-          className="mx-auto flex max-w-6xl gap-4 px-5 sm:px-8"
-          onKeyDown={(event) => {
-            const { key } = event;
-            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
-            event.preventDefault();
-            const next = key === 'Home' ? 'library' : key === 'End' || tab === 'library' ? 'renshuu' : 'library';
-            onTabChange(next);
-            event.currentTarget.querySelector<HTMLButtonElement>(`#study-tab-${next}`)?.focus();
-          }}
-        >
-          {LIBRARY_TABS.map(({ id, label }) => (
-            <button
-              key={id}
-              id={`study-tab-${id}`}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              aria-controls={`study-panel-${id}`}
-              tabIndex={tab === id ? 0 : -1}
-              onClick={() => onTabChange(id)}
-              className={`h-9 border-b-2 px-1.5 text-sm font-medium transition-colors cursor-pointer ${
-                tab === id ? 'border-hanko text-hanko' : 'border-transparent text-ink-muted hover:text-ink'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <LibraryTabs selected={activeTab || tab === 'renshuu' ? tab : 'library'} tabs={tabs} onSelect={onTabChange} onAdd={onAddTab} />
       </header>
 
       {/* Main Content */}
@@ -375,7 +380,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         <div id="study-panel-renshuu" role="tabpanel" aria-labelledby="study-tab-renshuu" hidden={tab !== 'renshuu'}>
           {tab === 'renshuu' && <RenshuuSettings configured={renshuuConfigured} onSaveKey={onSaveRenshuuKey} />}
         </div>
-        <div id="study-panel-library" role="tabpanel" aria-labelledby="study-tab-library" hidden={tab !== 'library'}>
+        <div id="study-panel-library" role="tabpanel" aria-labelledby={`study-tab-${activeTab?.id ?? 'library'}`} hidden={tab === 'renshuu'}>
         {importing && importStatus && (
           <div className="mb-5 px-4 py-2.5 rounded-xl bg-paper border border-border-warm text-sm text-ink-muted flex items-center gap-2.5 card-shadow">
             <div className="w-4 h-4 rounded-full border-2 border-hanko/30 border-t-hanko animate-spin shrink-0" />
@@ -388,7 +393,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <div className="w-6 h-6 rounded-full border-2 border-border-strong border-t-hanko animate-spin" />
             <span className="text-sm">Opening your study desk…</span>
           </div>
-        ) : pdfs.length === 0 ? (
+        ) : pdfs.length === 0 && !activeTab ? (
           /* Empty State */
           <div className="max-w-xl mx-auto py-14 sm:py-20 text-center">
             <div className="bg-paper border border-dashed border-border-strong rounded-2xl px-8 py-14 card-shadow">
@@ -437,9 +442,18 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <>
             {/* Compact Study Summary */}
             <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-3 mb-6">
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-2xl font-semibold tracking-tight text-ink">
-                  Library
+                  {activeTab ? (
+                    <EditableTitle
+                      key={activeTab.id}
+                      title={activeTab.name}
+                      onSave={(name) => onRenameTab(activeTab.id, name)}
+                      alwaysShowEdit
+                      placeholder="Tab name"
+                      ariaLabel={`Rename the tab ${activeTab.name}`}
+                    />
+                  ) : 'Library'}
                 </h2>
                 <p className="text-sm text-ink-muted mt-0.5">
                   {stats.total} {stats.total === 1 ? 'document' : 'documents'}
@@ -448,6 +462,29 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   {stats.totalAnnotatedPages > 0 && ` · ${stats.totalAnnotatedPages} annotated ${stats.totalAnnotatedPages === 1 ? 'page' : 'pages'}`}
                 </p>
               </div>
+              {activeTab && (
+                <div className="flex items-center gap-1 text-xs">
+                  {confirmTab === activeTab.id ? (
+                    <>
+                      <span className="text-ink-muted">Its books stay in your library.</span>
+                      <button type="button" onClick={() => { setConfirmTab(null); onRemoveTab(activeTab.id); }} className="h-8 rounded-lg bg-hanko px-2.5 font-semibold text-[#0a0a0a] hover:bg-hanko-dark cursor-pointer">
+                        Remove tab
+                      </button>
+                      <button type="button" onClick={() => setConfirmTab(null)} className="h-8 rounded-lg bg-desk px-2.5 font-medium text-ink hover:bg-border-strong cursor-pointer">
+                        Cancel
+                      </button>
+                    </>
+                  ) : ([
+                    ['Move this tab left', ArrowLeft, activeTab === tabs[0], () => onMoveTab(activeTab.id, -1)],
+                    ['Move this tab right', ArrowRight, activeTab === tabs.at(-1), () => onMoveTab(activeTab.id, 1)],
+                    ['Remove this tab', Trash2, false, () => setConfirmTab(activeTab.id)],
+                  ] as const).map(([label, Icon, disabled, onClick]) => (
+                    <button key={label} type="button" title={label} aria-label={label} disabled={disabled} onClick={onClick} className="grid size-8 place-items-center rounded-lg text-ink-muted hover:bg-paper hover:text-ink disabled:opacity-35 disabled:pointer-events-none cursor-pointer">
+                      <Icon className="size-4" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Search, Filters & Sort Toolbar */}
@@ -549,7 +586,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </div>
 
             {/* Filtered empty state */}
-            {filteredPdfs.length === 0 ? (
+            {activeTab && books.length === 0 ? (
+              <div className="py-16 px-6 text-center rounded-2xl border border-dashed border-border-warm bg-paper/50 text-sm text-ink-muted">
+                Nothing in “{activeTab.name}” yet. Books you add now go here. For one you already have, choose this tab on its card in Library.
+              </div>
+            ) : filteredPdfs.length === 0 ? (
               <div className="py-16 text-center rounded-2xl border border-dashed border-border-warm bg-paper/50">
                 <p className="text-sm text-ink-muted mb-2">
                   No books match your current search or filter.
@@ -677,6 +718,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                             ariaLabel={`Edit title for ${pdf.title}`}
                           />
                         </div>
+                        <TabPicker pdf={pdf} tabs={tabs} onPutInTab={onPutInTab} />
 
                         <div className="mt-auto pt-1 flex items-center justify-between gap-2 text-[12px] text-ink-muted">
                           <span className="truncate tabular-nums">
@@ -804,6 +846,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           )}
                         </div>
                       </div>
+
+                      <TabPicker pdf={pdf} tabs={tabs} onPutInTab={onPutInTab} />
 
                       <div className="hidden sm:flex flex-col items-end gap-1.5 w-36 shrink-0">
                         <div className="text-xs font-medium text-ink tabular-nums">

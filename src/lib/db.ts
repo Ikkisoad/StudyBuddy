@@ -1,15 +1,16 @@
-import type { Annotation, AnnotationPage, PageAnnotationsRecord, PdfMeta, StudyBackup } from '../types';
-import { checkStudyBackup, findSameFile } from './backup';
+import type { Annotation, AnnotationPage, BookTab, PageAnnotationsRecord, PdfMeta, StudyBackup } from '../types';
+import { checkStudyBackup, findSameFile, mergeTabs } from './backup';
 import { changeHomeworkPages, type HomeworkChange } from './homework';
 import type { ImagePage } from './imageDocument';
 
 const DB_NAME = 'studybuddy-japanese-pdf';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 const STORE_PDFS = 'pdfs';
 const STORE_FILES = 'pdfFiles';
 const STORE_ANNOTATIONS = 'annotations';
 const STORE_STUDY_TIME = 'studyTime';
+const STORE_TABS = 'tabs';
 
 /** A PDF is a Blob, so it can be read in parts. A folder is a list of its images. */
 type DocumentData = Blob | ImagePage[];
@@ -32,6 +33,9 @@ const UPGRADES: Array<(db: IDBDatabase) => void> = [
   },
   (db) => {
     db.createObjectStore(STORE_STUDY_TIME, { keyPath: 'key' });
+  },
+  (db) => {
+    db.createObjectStore(STORE_TABS, { keyPath: 'id' });
   },
 ];
 
@@ -169,6 +173,33 @@ export async function updatePdfMeta(
   return updated;
 }
 
+export async function listTabs(): Promise<BookTab[]> {
+  const db = await openDB();
+  const tabs = await reqToPromise(db.transaction(STORE_TABS).objectStore(STORE_TABS).getAll() as IDBRequest<BookTab[]>);
+  return tabs.sort((a, b) => a.order - b.order);
+}
+
+/** Adds or changes tabs. Others are left alone. */
+export async function saveTabs(tabs: BookTab[]): Promise<void> {
+  const db = await openDB();
+  const tx = db.transaction(STORE_TABS, 'readwrite');
+  for (const tab of tabs) tx.objectStore(STORE_TABS).put(tab);
+  await txDone(tx);
+}
+
+/** Removes a tab. Its books stay in the library. */
+export async function deleteTab(id: string): Promise<void> {
+  const db = await openDB();
+  const tx = db.transaction([STORE_TABS, STORE_PDFS], 'readwrite');
+  const done = txDone(tx);
+  tx.objectStore(STORE_TABS).delete(id);
+  const books = await reqToPromise(tx.objectStore(STORE_PDFS).getAll() as IDBRequest<PdfMeta[]>);
+  for (const book of books) {
+    if (book.tabId === id) tx.objectStore(STORE_PDFS).put({ ...book, tabId: undefined } satisfies PdfMeta);
+  }
+  await done;
+}
+
 export async function updateHomework(pdfId: string, change: HomeworkChange) {
   let newlyCompleted = false;
   const updated = await updatePdfMeta(pdfId, (existing) => {
@@ -256,17 +287,19 @@ export async function saveAnnotations(
 
 export async function exportStudyBackup(): Promise<StudyBackup> {
   const db = await openDB();
-  const tx = db.transaction([STORE_PDFS, STORE_ANNOTATIONS], 'readonly');
+  const tx = db.transaction([STORE_PDFS, STORE_ANNOTATIONS, STORE_TABS], 'readonly');
   const pdfs = await reqToPromise(tx.objectStore(STORE_PDFS).getAll() as IDBRequest<PdfMeta[]>);
   const annotations = await reqToPromise(
     tx.objectStore(STORE_ANNOTATIONS).getAll() as IDBRequest<PageAnnotationsRecord[]>
   );
+  const tabs = await reqToPromise(tx.objectStore(STORE_TABS).getAll() as IDBRequest<BookTab[]>);
 
   return {
     version: 1,
     exportedAt: Date.now(),
     pdfs: pdfs.map(({ thumbnailDataUrl: _thumb, ...rest }) => rest),
     annotations,
+    tabs,
   };
 }
 
@@ -284,12 +317,16 @@ export interface RestoreResult {
 export async function importStudyBackup(file: unknown): Promise<RestoreResult> {
   const backup = checkStudyBackup(file);
   const db = await openDB();
-  const tx = db.transaction([STORE_PDFS, STORE_ANNOTATIONS], 'readwrite');
+  const tx = db.transaction([STORE_PDFS, STORE_ANNOTATIONS, STORE_TABS], 'readwrite');
   const done = txDone(tx);
   try {
     const pdfStore = tx.objectStore(STORE_PDFS);
     const annStore = tx.objectStore(STORE_ANNOTATIONS);
     const library = new Map((await reqToPromise(pdfStore.getAll() as IDBRequest<PdfMeta[]>)).map((book) => [book.id, book]));
+
+    const tabStore = tx.objectStore(STORE_TABS);
+    const { tabs, ids: tabIds } = mergeTabs(await reqToPromise(tabStore.getAll() as IDBRequest<BookTab[]>), backup.tabs ?? []);
+    for (const tab of tabs) tabStore.put(tab);
 
     // Books still under their own ID come first, so a copy of the same file can't take their place.
     const unclaimed = new Map(library);
@@ -306,6 +343,7 @@ export async function importStudyBackup(file: unknown): Promise<RestoreResult> {
         bookmarks: incoming.bookmarks ?? existing?.bookmarks ?? [],
         homeworkPages: incoming.homeworkPages?.filter(({ page }) => page <= incoming.pageCount) ?? existing?.homeworkPages,
         tag: incoming.tag,
+        tabId: backup.tabs ? tabIds.get(incoming.tabId ?? '') : existing?.tabId,
         lastOpenedAt: Math.max(existing?.lastOpenedAt ?? 0, incoming.lastOpenedAt),
       });
     }
