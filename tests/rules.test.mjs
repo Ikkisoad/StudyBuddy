@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { lookupText } from '../src/lib/selection.ts';
 import { getProgressPercent, getStudyStatus } from '../src/lib/format.ts';
 import { changeHomeworkPages, parseHomeworkPages } from '../src/lib/homework.ts';
 import { hitTestStroke } from '../src/lib/ink.ts';
@@ -64,4 +65,13 @@ test('every text colour is readable on every dark surface', () => {
       assert.ok(contrast >= 4.5, `${text} on ${surface} is ${contrast.toFixed(2)}:1`);
     }
   }
+});
+
+test('selected words are tidied for the dictionary', () => {
+  assert.equal(lookupText(' 図書\n館 '), '図書館');
+  assert.equal(lookupText('食べ\r\nられる'), '食べられる');
+  assert.equal(lookupText('コー\nヒー'), 'コーヒー');
+  assert.equal(lookupText('study\n desk'), 'study desk');
+  assert.equal(lookupText('  \n '), '');
+  assert.equal(lookupText('長'.repeat(61)), '');
 });

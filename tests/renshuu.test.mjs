@@ -1,7 +1,7 @@
 // The Renshuu key and lookups. Nothing here reaches Renshuu: the key is made up and fetch is replaced.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openApp } from './app.mjs';
+import { fakeRenshuu, openApp } from './app.mjs';
 
 const KEY = 'MADE-UP-KEY-0123456789';
 
@@ -18,13 +18,6 @@ const everythingStored = (page) => page.run(async () => {
     db.close();
   }
   return seen.join('\n');
-});
-
-const fakeRenshuu = (page) => page.run(() => {
-  window.fetch = async (url, options) => {
-    window.asked = { url: String(url), key: options.headers.Authorization };
-    return new Response(JSON.stringify({ total_pg: 1, words: [{ kanji_full: '猫', hiragana_full: 'ねこ', typeofspeech: 'noun', def: ['cat'] }] }));
-  };
 });
 
 test('the key is kept encrypted, survives a reload and stays out of backups', async (t) => {

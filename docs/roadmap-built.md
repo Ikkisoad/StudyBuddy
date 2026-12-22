@@ -275,4 +275,20 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
 
 ## D. New features (last)
 
+### <a id="n22"></a>N22. Look up words selected in a PDF
+
+- N22. **Look up words selected in a PDF (S).** Added 21 December 2026. The dictionary
+  button appears only for words selected in notes. Asked whether PDF text should have it too:
+  "Yes."
+  - **Done when:** selecting text in a PDF offers the lookup, by mouse and by keyboard.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** Select words in a PDF with **Read / Copy** and press
+    **Look up**, or `D` on the keyboard. With nothing selected, `D` opens the dictionary. A word
+    broken over two lines is joined before it is looked up.
+    - Found on the way and fixed: text in PDFs could not be selected at all, and its invisible copy
+      was under a third of the size of the print. Copying from PDFs works now too.
+    - **Tests:** the selectable text lies on the print at two zooms, a real mouse drag and the `D`
+      key, with a stand-in for Renshuu.
+    - **Try by hand:** one of your Japanese PDFs. Scans have no text to select. Vertical text was
+      not tried.
+
 ## E. Lower priority for now

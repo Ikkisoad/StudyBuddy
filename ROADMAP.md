@@ -48,7 +48,6 @@ The queue at a glance, in its order.
 **Tier C**
 
 **Tier D**
-- N22 (S) - look up words selected in a PDF
 - N23 (M) - library tabs with your own names
 - N24 (M) - CBZ manga files
 - N25 (M) - study time is kept
@@ -98,10 +97,7 @@ they are, and a book still counts as Done at its last page.
 - N18. Big PDFs open with less memory. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n18)).
 
 #### D. New features (last)
-- <a id="n22"></a>N22. **Look up words selected in a PDF (S).** Added 21 December 2026. The dictionary
-  button appears only for words selected in notes. Asked whether PDF text should have it too:
-  "Yes."
-  - **Done when:** selecting text in a PDF offers the lookup, by mouse and by keyboard.
+- N22. Look up words selected in a PDF. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n22)).
 - <a id="n23"></a>N23. **Library tabs with your own names (M).** Added 21 December 2026, from the
   dashboard: "Add a feature where the user can create tabs with custom name, in which they can
   store their items. So users can have a tab with only mangá, another with only study PDFs."

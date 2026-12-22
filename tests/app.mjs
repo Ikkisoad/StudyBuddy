@@ -200,3 +200,11 @@ export async function openApp(t, { width = 1280, height = 900 } = {}) {
   await page.load();
   return page;
 }
+
+/** Answers every dictionary lookup with one word, and keeps what was asked in `window.asked`. */
+export const fakeRenshuu = (page) => page.run(() => {
+  window.fetch = async (url, options) => {
+    window.asked = { url: String(url), key: options.headers.Authorization };
+    return new Response(JSON.stringify({ total_pg: 1, words: [{ kanji_full: '猫', hiragana_full: 'ねこ', typeofspeech: 'noun', def: ['cat'] }] }));
+  };
+});

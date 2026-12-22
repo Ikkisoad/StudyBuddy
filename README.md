@@ -10,7 +10,7 @@ A local-first web app for studying Japanese with PDFs and manga folders. Read, w
 - **Answer Sheets** — Open **Answers** to annotate a blank sheet for the current page. Answers save automatically and are included in study backups.
 - **Homework** — Open **Homework**, choose a book and add pages (such as `12-15, 18`), or save the page you are reading from the toolbar. Tick pages off as you finish them.
 - **Geovanna** — A study companion with a timer. Click her to change her size, or drag her anywhere. The timer pauses when you are away from the tab for a while; you choose how long, or keep it running.
-- **Dictionary** — Look up a word with **Dictionary** in the reader, using [Renshuu](https://www.renshuu.org). It needs your own API key, saved in the library's **Renshuu** tab. The key is kept encrypted in this browser, is sent only to Renshuu, and is never part of a backup.
+- **Dictionary** — Select words in a PDF or a note and press **Look up**, or type them in **Dictionary**. It uses [Renshuu](https://www.renshuu.org). It needs your own API key, saved in the library's **Renshuu** tab. The key is kept encrypted in this browser, is sent only to Renshuu, and is never part of a backup.
 - **Text Copying & Study Aids** — Use **Read / Copy** (`V`) to select text notes and embedded PDF text. Bookmark pages, jump from the thumbnail sidebar, and export annotated pages as PNG.
 - **Private Local Storage + Backup** — Books, progress, titles, bookmarks, and annotations are stored locally in IndexedDB and work offline. Export or restore them as JSON from the library's **⋮** menu.
 
@@ -38,6 +38,7 @@ Then open `http://localhost:5173`. On Windows you can double-click `start-studyb
 | `M` | Highlighter tool |
 | `T` | Text note tool |
 | `E` | Eraser tool |
+| `D` | Look up the selected words, or open the dictionary |
 | `Space` (hold) | Pan around zoomed page |
 | `←` / `→` | Previous / Next page (single-page mode) |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / Redo on current page |

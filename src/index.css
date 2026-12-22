@@ -108,6 +108,25 @@ body,
   forced-color-adjust: none;
   transform-origin: 0 0;
   z-index: 2;
+  /* PDF.js sizes the text with these, and pdf.ts sets --total-scale-factor. */
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.pdf-text-layer > :not(.markedContent),
+.pdf-text-layer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.pdf-text-layer .markedContent {
+  display: contents;
 }
 
 .pdf-text-layer span,
@@ -116,7 +135,17 @@ body,
   position: absolute;
   white-space: pre;
   cursor: text;
+  user-select: text;
   transform-origin: 0% 0%;
+}
+
+/* A drag that runs just past the end of a line still takes its last letters. */
+.pdf-text-layer span:not(.markedContent)::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 100%;
+  width: 1em;
 }
 
 .pdf-text-layer ::selection {
@@ -126,6 +155,10 @@ body,
 
 .pdf-text-layer.disabled {
   pointer-events: none;
+}
+
+.pdf-text-layer.disabled span {
+  user-select: none;
 }
 
 /* Ink cursor hints */

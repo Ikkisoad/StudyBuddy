@@ -150,6 +150,7 @@ async function renderTextLayerContent(
   container: HTMLElement
 ): Promise<void> {
   container.innerHTML = '';
+  container.style.setProperty('--total-scale-factor', String(viewport.scale));
   try {
     const textContent = await page.getTextContent();
     const TextLayerCtor = (pdfjsLib as unknown as {

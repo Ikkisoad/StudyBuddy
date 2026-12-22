@@ -17,6 +17,7 @@ import {
   renderAnnotationsToCanvas,
 } from '../lib/ink';
 import { clampViewportScale, type ReadingDocument } from '../lib/readingDocument';
+import { selectionInside } from '../lib/selection';
 
 interface PdfPageSurfaceProps {
   /** Omit to draw on the blank answer sheet for this page. */
@@ -91,6 +92,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   const [retryToken, setRetryToken] = useState(0);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteSelection, setNoteSelection] = useState<{ id: string; text: string } | null>(null);
+  const [pageSelection, setPageSelection] = useState<{ text: string; left: number; top: number } | null>(null);
   const [draggingNote, setDraggingNote] = useState<{
     id: string;
     startX: number;
@@ -493,6 +495,39 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
     return () => document.removeEventListener('selectionchange', syncSelection);
   }, [trackRenderedSelection]);
 
+  // Offer the dictionary next to words selected in the page's own text.
+  useEffect(() => {
+    if (!pageDocument || tool !== 'select') return;
+    const syncSelection = () => {
+      if (lookupPressed.current) return;
+      const selected = selectionInside(textLayerRef.current);
+      const surface = containerRef.current?.getBoundingClientRect();
+      const line = selected?.range.getBoundingClientRect();
+      setPageSelection(selected && surface && line ? {
+        text: selected.text,
+        left: Math.max(4, Math.min(surface.width - 96, line.left - surface.left)),
+        top: line.top - surface.top >= 34 ? line.top - surface.top - 32 : Math.min(surface.height - 32, line.bottom - surface.top + 4),
+      } : null);
+    };
+    syncSelection();
+    document.addEventListener('selectionchange', syncSelection);
+    return () => {
+      document.removeEventListener('selectionchange', syncSelection);
+      setPageSelection(null);
+    };
+  }, [pageDocument, tool, displayWidth]);
+
+  /** Pressing a lookup button must not clear the selection it looks up. */
+  const keepSelection = {
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      lookupPressed.current = true;
+    },
+    onLostPointerCapture: () => { lookupPressed.current = false; },
+  };
+
   return (
     <div
       ref={containerRef}
@@ -647,13 +682,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
                       type="button"
                       title="Look up selection in dictionary"
                       aria-label="Look up selection in dictionary"
-                      onPointerDown={(e) => {
-                        if (e.button !== 0) return;
-                        e.preventDefault();
-                        e.currentTarget.setPointerCapture(e.pointerId);
-                        lookupPressed.current = true;
-                      }}
-                      onLostPointerCapture={() => { lookupPressed.current = false; }}
+                      {...keepSelection}
                       onClick={(e) => {
                         e.stopPropagation();
                         onLookupWord(selectedWord);
@@ -724,6 +753,21 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
             );
           })}
         </div>
+      )}
+
+      {pageSelection && (
+        <button
+          type="button"
+          title="Look up selection in dictionary (D)"
+          aria-label="Look up selection in dictionary"
+          aria-keyshortcuts="D"
+          {...keepSelection}
+          onClick={() => onLookupWord(pageSelection.text)}
+          style={{ left: pageSelection.left, top: pageSelection.top }}
+          className="absolute z-[6] inline-flex h-7 items-center gap-1.5 rounded-md border border-hanko/60 bg-[#0a0a0a] px-2 text-xs font-semibold text-hanko shadow-md hover:text-ink cursor-pointer"
+        >
+          <Search className="size-3.5" aria-hidden="true" /> Look up
+        </button>
       )}
 
       {/* Loading and retry states */}

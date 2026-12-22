@@ -44,6 +44,7 @@ import {
 import { openImageDocument } from '../lib/imageDocument';
 import { MAX_READER_ZOOM, MIN_READER_ZOOM, type ReaderZoom } from '../lib/readerZoom';
 import type { ReadingDocument } from '../lib/readingDocument';
+import { selectionInside } from '../lib/selection';
 import { DictionarySidebar, type DictionaryLookup } from './DictionarySidebar';
 import { EditableTitle } from './EditableTitle';
 import { PdfPageSurface } from './PdfPageSurface';
@@ -182,7 +183,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   // View state
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [dictionarySource, setDictionarySource] = useState<'toolbar' | 'note' | null>(null);
+  const [dictionarySource, setDictionarySource] = useState<'toolbar' | 'selection' | null>(null);
   const dictionaryOpen = dictionarySource !== null;
   const dictionaryButtonRef = useRef<HTMLButtonElement>(null);
   const dictionaryLookupRef = useRef<DictionaryLookup>(null);
@@ -674,6 +675,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     return () => el.removeEventListener('wheel', onWheel);
   }, [zoomBy, loading]);
 
+  const lookUpSelection = useCallback((word: string) => {
+    setDictionarySource('selection');
+    dictionaryLookupRef.current?.lookUp(word);
+  }, []);
+
   // Keyboard shortcuts
   useEffect(() => {
     const isTypingTarget = (target: EventTarget | null) => {
@@ -721,6 +727,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         case 'e':
           setTool('eraser');
           break;
+        case 'd': {
+          e.preventDefault();
+          const selected = selectionInside(scrollContainerRef.current) ?? selectionInside(answerScrollRef.current);
+          if (selected) lookUpSelection(selected.text);
+          else setDictionarySource('toolbar');
+          break;
+        }
         case 'arrowleft':
         case 'pageup':
           if (viewMode === 'single' && currentPage > 1) {
@@ -766,7 +779,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [currentPage, goToPage, pageCount, redo, undo, viewMode]);
+  }, [currentPage, goToPage, lookUpSelection, pageCount, redo, undo, viewMode]);
 
   // Space-drag panning
   const handleDeskPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -870,14 +883,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   };
 
   const currentAnnotationsCount = (annotationsByPage.get(activeAnnotationPage) ?? []).length;
-  const lookUpNoteWord = (word: string) => {
-    setDictionarySource('note');
-    dictionaryLookupRef.current?.lookUp(word);
-  };
   const surfaceTools = {
     annotationsVisible, tool, penColor, penWidth, highlighterColor, highlighterWidth,
     textColor, textFontSize, spacePanning, onAnnotationsChange: handleAnnotationsChange,
-    onLookupWord: lookUpNoteWord,
+    onLookupWord: lookUpSelection,
   };
 
   const toggleAnswers = () => {
