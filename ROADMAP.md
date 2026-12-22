@@ -48,7 +48,6 @@ The queue at a glance, in its order.
 **Tier C**
 
 **Tier D**
-- N25 (M) - study time is kept
 
 **Tier E**
 - N11 (S) - zoom and reading mode on phones and small tablets
@@ -98,11 +97,7 @@ they are, and a book still counts as Done at its last page.
 - N22. Look up words selected in a PDF. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n22)).
 - N23. Library tabs with your own names. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n23)).
 - N24. CBZ manga files. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n24)).
-- <a id="n25"></a>N25. **Study time is kept (M).** Added 21 December 2026, from your answer: "It should
-  be kept".
-  - Kept per day and per book, saved while the timer runs so a reload doesn't lose it, and part
-    of the backup.
-  - **Done when:** the time studied today, this week and in each book can be seen after a reload.
+- N25. Study time is kept. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n25)).
 
 #### E. Lower priority for now
 - <a id="n11"></a>N11. **Zoom and reading mode on phones and small tablets (S).** Added 21 December

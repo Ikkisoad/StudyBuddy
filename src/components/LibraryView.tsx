@@ -6,6 +6,7 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronDown,
+  Clock,
   Download,
   FileText,
   FolderPlus,
@@ -20,7 +21,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { BookTab, LibraryFilter, LibraryLayout, LibrarySort, PdfMeta } from '../types';
+import type { BookTab, LibraryFilter, LibraryLayout, LibrarySort, PdfMeta, StudyTimeRecord } from '../types';
 import { droppedImports, fileImports, folderImport, type DocumentImport } from '../lib/documentImport';
 import {
   formatFileSize,
@@ -28,6 +29,7 @@ import {
   getProgressPercent,
   getStudyStatus,
 } from '../lib/format';
+import { formatStudyDuration, studyDay, totalStudyTime } from '../lib/studyTime';
 import { EditableTitle } from './EditableTitle';
 import { LibraryTabs } from './LibraryTabs';
 import { RenshuuSettings } from './RenshuuSettings';
@@ -55,6 +57,8 @@ interface LibraryViewProps {
   onResetProgress: (id: string) => void;
   /** Whether the browser promised not to delete the library when it needs space. */
   storageKept: boolean;
+  studyTime: StudyTimeRecord[];
+  onOpenStudyTime: () => void;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
 }
@@ -107,6 +111,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onDeletePdf,
   onResetProgress,
   storageKept,
+  studyTime,
+  onOpenStudyTime,
   onExportBackup,
   onImportBackup,
 }) => {
@@ -336,7 +342,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       Restore backup (JSON)
                     </button>
                     <p className="px-3 pt-1.5 pb-1 text-[11px] text-ink-subtle leading-snug">
-                      Saves titles, tabs, progress, bookmarks, homework, and notes. Book files aren’t included, so keep your copies.
+                      Saves titles, tabs, progress, bookmarks, homework, study time, and notes. Book files aren’t included, so keep your copies.
                     </p>
                     {!storageKept && (
                       <p role="note" className="px-3 pt-1.5 pb-1 text-[11px] text-ink-muted leading-snug">
@@ -462,6 +468,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   {stats.totalAnnotatedPages > 0 && ` · ${stats.totalAnnotatedPages} annotated ${stats.totalAnnotatedPages === 1 ? 'page' : 'pages'}`}
                 </p>
               </div>
+              {!activeTab && (
+                <button
+                  type="button"
+                  onClick={onOpenStudyTime}
+                  title="Open study time"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium tabular-nums text-ink-muted hover:bg-paper hover:text-ink cursor-pointer"
+                >
+                  <Clock className="size-3.5 text-hanko" aria-hidden="true" />
+                  Studied today: {formatStudyDuration(totalStudyTime(studyTime.filter(({ day }) => day === studyDay(new Date()))))}
+                </button>
+              )}
               {activeTab && (
                 <div className="flex items-center gap-1 text-xs">
                   {confirmTab === activeTab.id ? (

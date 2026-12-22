@@ -108,6 +108,17 @@ export interface PageAnnotationsRecord {
   updatedAt: number;
 }
 
+/** Time studied on one day with one book. */
+export interface StudyTimeRecord {
+  /** Composite key: `${day}:${pdfId}` */
+  key: string;
+  /** The user's own calendar day, such as '2026-12-21' */
+  day: string;
+  /** Empty when no book was open */
+  pdfId: string;
+  ms: number;
+}
+
 export interface StudyBackup {
   version: 1;
   exportedAt: number;
@@ -115,4 +126,6 @@ export interface StudyBackup {
   annotations: PageAnnotationsRecord[];
   /** Missing in backups from before version 1.4 */
   tabs?: BookTab[];
+  /** Missing in backups from before version 1.6 */
+  studyTime?: StudyTimeRecord[];
 }

@@ -11,13 +11,14 @@ A local-first web app for studying Japanese with PDFs and manga. Read, write or 
 - **Answer Sheets** — Open **Answers** to annotate a blank sheet for the current page. Answers save automatically and are included in study backups.
 - **Homework** — Open **Homework**, choose a book and add pages (such as `12-15, 18`), or save the page you are reading from the toolbar. Tick pages off as you finish them.
 - **Geovanna** — A study companion with a timer. Click her to change her size, or drag her anywhere. The timer pauses when you are away from the tab for a while; you choose how long, or keep it running.
+- **Study Time** — What the timer counts is kept for each day and each book. **Studied today** in the library shows today, this week and every book.
 - **Dictionary** — Select words in a PDF or a note and press **Look up**, or type them in **Dictionary**. It uses [Renshuu](https://www.renshuu.org). It needs your own API key, saved in the library's **Renshuu** tab. The key is kept encrypted in this browser, is sent only to Renshuu, and is never part of a backup.
 - **Text Copying & Study Aids** — Use **Read / Copy** (`V`) to select text notes and embedded PDF text. Bookmark pages, jump from the thumbnail sidebar, and export annotated pages as PNG.
 - **Private Local Storage + Backup** — Books, progress, titles, bookmarks, and annotations are stored locally in IndexedDB and work offline. Export or restore them as JSON from the library's **⋮** menu.
 
 ### What a backup holds
 
-Titles, tabs, progress, bookmarks, homework and everything you wrote. It does **not** hold the PDFs and images themselves, so keep your own copies. After restoring in a new browser, add each file again and its notes come back by themselves.
+Titles, tabs, progress, bookmarks, homework, study time and everything you wrote. It does **not** hold the PDFs and images themselves, so keep your own copies. After restoring in a new browser, add each file again and its notes come back by themselves.
 
 Your library belongs to one browser and one address, `http://localhost:5173`. Clearing that browser's site data deletes it.
 

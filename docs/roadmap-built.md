@@ -89,6 +89,10 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     - **Tests:** a stroke followed at once by a reload, a note typed without a pause, and the page
       reached just before closing.
 
+  - **Corrected with N25, the same day:** on a real close, a note typed in the last third of a second
+    and the page just scrolled to were still lost, because my test only imitated a close. What isn't
+    saved yet is now left in `localStorage` and saved at the next start. The tests reload for real.
+
 ### <a id="n6"></a>N6. Continuous scroll stops using gigabytes on long PDFs
 
 - N6. **Continuous scroll stops using gigabytes on long PDFs (M).** Added 21
@@ -325,5 +329,23 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     - **Tests:** packed and unpacked files, Japanese names old and new, and every message. An archive
       made by Windows was read back byte for byte.
     - **Try by hand:** a few of your own. CBR files and archives over 4 GB aren't read.
+
+### <a id="n25"></a>N25. Study time is kept
+
+- N25. **Study time is kept (M).** Added 21 December 2026, from your answer: "It should
+  be kept".
+  - Kept per day and per book, saved while the timer runs so a reload doesn't lose it, and part
+    of the backup.
+  - **Done when:** the time studied today, this week and in each book can be seen after a reload.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** What Geovanna's timer counts is kept for each day
+    and each book. **Studied today** in the library, or **Study time** in Geovanna's menu, shows
+    today, this week, everything, and each book.
+    - It is saved every 5 seconds, so a closed tab loses at most that. Time away counts only if you
+      come back before the timer pauses, and hours the computer slept aren't counted.
+    - It is part of the backup, and restoring twice doesn't count it twice. A removed book's time
+      stays, under "Removed books".
+    - The clock itself still starts again from 0:00 after a reload.
+    - **Tests:** three books' worth of time through a reload, a restore and a removed book, a pause,
+      and eight hours of sleep.
 
 ## E. Lower priority for now

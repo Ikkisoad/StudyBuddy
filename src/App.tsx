@@ -3,6 +3,7 @@ import { GeovannaCompanion } from './components/GeovannaCompanion';
 import { HomeworkDialog } from './components/HomeworkDialog';
 import { LibraryView } from './components/LibraryView';
 import { ReaderView, type HomeworkPageRequest, type ReaderNavigation } from './components/ReaderView';
+import { StudyTimeDialog } from './components/StudyTimeDialog';
 import { useGeovannaPreferences } from './hooks/useGeovannaPreferences';
 import {
   deletePdf,
@@ -10,9 +11,12 @@ import {
   exportStudyBackup,
   importStudyBackup,
   listPdfs,
+  listStudyTime,
   listTabs,
   saveNewDocument,
+  saveStudyTime,
   saveTabs,
+  saveUnsavedWork,
   updateHomework,
   updatePdfMeta,
   watchLibraryNotices,
@@ -24,7 +28,9 @@ import type { HomeworkChange, HomeworkReaction } from './lib/homework';
 import { prepareImagePages } from './lib/imageDocument';
 import { readReaderZoom, storeReaderZoom, type ReaderZoom } from './lib/readerZoom';
 import { loadRenshuuKey, storeRenshuuKey } from './lib/renshuuKey';
-import type { BookTab, PdfMeta } from './types';
+import { addToStudyTime, studyDay } from './lib/studyTime';
+import { saveLeftWork } from './lib/unsaved';
+import type { BookTab, PdfMeta, StudyTimeRecord } from './types';
 
 export const App: React.FC = () => {
   const [pdfs, setPdfs] = useState<PdfMeta[]>([]);
@@ -38,6 +44,8 @@ export const App: React.FC = () => {
   const [renshuuKey, setRenshuuKey] = useState('');
   const [readerLocation, setReaderLocation] = useState<{ pdfId: string; request?: HomeworkPageRequest } | null>(null);
   const [readerZoom, setReaderZoom] = useState(readReaderZoom);
+  const [studyTime, setStudyTime] = useState<StudyTimeRecord[]>([]);
+  const [studyTimeOpen, setStudyTimeOpen] = useState(false);
   const [homeworkOpen, setHomeworkOpen] = useState(false);
   const [homeworkReaction, setHomeworkReaction] = useState<HomeworkReaction | null>(null);
   const [geovannaPreferences, updateGeovannaPreferences] = useGeovannaPreferences();
@@ -77,9 +85,10 @@ export const App: React.FC = () => {
 
   const refreshLibrary = useCallback(async () => {
     try {
-      const [items, savedTabs] = await Promise.all([listPdfs(), listTabs()]);
+      const [items, savedTabs, savedTime] = await Promise.all([listPdfs(), listTabs(), listStudyTime()]);
       setPdfs(items);
       setTabs(savedTabs);
+      setStudyTime(savedTime);
     } catch (err) {
       console.error('Failed to load library', err);
       showToast('Could not open local browser storage.');
@@ -91,7 +100,7 @@ export const App: React.FC = () => {
   useEffect(() => watchLibraryNotices(setLibraryNotice), []);
 
   useEffect(() => {
-    void refreshLibrary();
+    void saveLeftWork(saveUnsavedWork).then(refreshLibrary);
   }, [refreshLibrary]);
 
   useEffect(() => {
@@ -257,6 +266,12 @@ export const App: React.FC = () => {
       : p));
   }, []);
 
+  const keepStudyTime = useCallback((pdfId: string, ms: number) => {
+    const day = studyDay(new Date());
+    setStudyTime((records) => addToStudyTime(records, day, pdfId, ms));
+    saveStudyTime(day, pdfId, ms).catch((error) => console.error('Failed to save the study time', error));
+  }, []);
+
   const openHomework = () => {
     setHomeworkReaction(null);
     setHomeworkOpen(true);
@@ -391,6 +406,8 @@ export const App: React.FC = () => {
           onDeletePdf={handleDeletePdf}
           onResetProgress={(id) => void handleResetProgress(id)}
           storageKept={storageKept}
+          studyTime={studyTime}
+          onOpenStudyTime={() => setStudyTimeOpen(true)}
           onExportBackup={handleExportBackup}
           onImportBackup={handleImportBackup}
         />
@@ -404,8 +421,12 @@ export const App: React.FC = () => {
         quiet={geovannaQuiet}
         onQuietChange={setGeovannaQuiet}
         onOpenHomework={openHomework}
+        pdfId={activePdf?.id ?? ''}
+        onStudied={keepStudyTime}
+        onOpenStudyTime={() => setStudyTimeOpen(true)}
         onNotify={showToast}
       />
+      {studyTimeOpen && <StudyTimeDialog records={studyTime} pdfs={pdfs} onDismiss={() => setStudyTimeOpen(false)} />}
       {homeworkOpen && (
         <HomeworkDialog
           pdfs={pdfs}

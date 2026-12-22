@@ -1,0 +1,108 @@
+// The study timer's time is kept per day and per book. The page's clock is moved forward by hand.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { countedStudyTime, startStudySession, updateStudyFocus } from '../src/lib/studySession.ts';
+import { addToStudyTime, formatStudyDuration, studyDay, studyWeek } from '../src/lib/studyTime.ts';
+import { openApp } from './app.mjs';
+
+const MINUTE = 60_000;
+
+test('days and weeks follow the calendar', () => {
+  assert.equal(studyDay(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
+  const days = (date, first) => studyWeek(date, first).map(studyDay);
+  assert.deepEqual([days(new Date(2026, 11, 21), 1)[0], days(new Date(2026, 11, 21), 1)[6]], ['2026-12-21', '2026-12-27']);
+  assert.deepEqual([days(new Date(2026, 11, 21), 7)[0], days(new Date(2026, 11, 20), 7)[0]], ['2026-12-20', '2026-12-20']);
+  assert.equal(days(new Date(2027, 0, 1), 1)[0], '2026-12-28');
+});
+
+test('time is added up and written in words', () => {
+  let records = addToStudyTime([], '2026-12-21', 'a', 1000);
+  records = addToStudyTime(records, '2026-12-21', 'a', 500);
+  records = addToStudyTime(records, '2026-12-22', 'a', 7);
+  assert.deepEqual(records.map(({ key, ms }) => [key, ms]), [['2026-12-21:a', 1500], ['2026-12-22:a', 7]]);
+  assert.deepEqual([0, 30_000, 25 * MINUTE, 60 * MINUTE, 130 * MINUTE].map(formatStudyDuration),
+    ['0 min', 'under a minute', '25 min', '1 h', '2 h 10 min']);
+});
+
+test('time away counts only once the user is back', () => {
+  const left = updateStudyFocus(startStudySession(null, 0), true, 10_000, 5 * MINUTE);
+  assert.equal(countedStudyTime(left, 40_000), 10_000);
+  assert.equal(countedStudyTime(updateStudyFocus(left, false, 40_000, 5 * MINUTE), 40_000), 40_000);
+  assert.equal(countedStudyTime(updateStudyFocus(left, false, 20 * MINUTE, 5 * MINUTE), 20 * MINUTE), 10_000);
+});
+
+const movableClock = (page) => page.run(() => {
+  const real = Date.now.bind(Date);
+  window.ahead = 0;
+  Date.now = () => real() + window.ahead;
+});
+/** Moves the clock, and gives the timer a second to notice: two jumps at once look like sleep. */
+const pass = async (page, minutes) => {
+  await page.run((ms) => { window.ahead += ms; }, minutes * MINUTE);
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+};
+/** Minutes kept so far, by book title. */
+const kept = async (page) => {
+  const books = new Map((await page.stored('pdfs')).map(({ id, title }) => [id, title]));
+  return Object.fromEntries((await page.stored('studyTime')).map(({ pdfId, ms }) => [books.get(pdfId) ?? pdfId, Math.floor(ms / MINUTE)]));
+};
+const keptMinutes = (page, minutes) => page.until(async (ms) =>
+  (await testTools.stored('studyTime')).reduce((sum, record) => sum + record.ms, 0) >= ms, minutes * MINUTE);
+
+test('time is kept per book while the timer runs, through a reload, a restore and a removed book', async (t) => {
+  const page = await openApp(t);
+  await page.addPdf(1, 'grammar.pdf');
+  await page.addPdf(2, 'reading.pdf');
+  await movableClock(page);
+  await page.click('Start session');
+  await pass(page, 2);
+  await keptMinutes(page, 2);
+  await page.openBook('grammar');
+  await pass(page, 4);
+  await page.click('Back to Library');
+  await keptMinutes(page, 6);
+  await page.openBook('reading');
+  await pass(page, 3);
+  await keptMinutes(page, 9);
+  // No pause and no end: the page just goes away.
+  await page.load();
+  assert.deepEqual(await kept(page), { '': 2, grammar: 4, reading: 3 });
+
+  await page.until(() => document.body.innerText.includes('Studied today: 9 min'));
+  await page.click('Studied today: 9 min');
+  await page.until(() => document.querySelector('dialog[open]')?.innerText.includes('grammar'));
+  const words = await page.run(() => document.querySelector('dialog').innerText.replace(/\s+/g, ' '));
+  for (const line of ['Today 9 min', 'This week 9 min', 'In all 9 min', '(today) 9 min', 'grammar 4 min reading 3 min No book open 2 min']) {
+    assert.ok(words.includes(line), `${line} in ${words}`);
+  }
+  await page.shot('study-time');
+  await page.key('Escape');
+  await page.until(() => !document.querySelector('dialog'));
+
+  const backup = await page.run(() => import('/src/lib/db.ts').then((db) => db.exportStudyBackup()));
+  await page.run((file) => import('/src/lib/db.ts').then((db) => db.importStudyBackup(file)), backup);
+  assert.deepEqual(await kept(page), { '': 2, grammar: 4, reading: 3 }, 'restoring twice counts once');
+  const other = await openApp(t);
+  await other.run((file) => import('/src/lib/db.ts').then((db) => db.importStudyBackup(file)), backup);
+  assert.deepEqual(await kept(other), { '': 2, grammar: 4, reading: 3 });
+
+  await page.click('Remove grammar');
+  await page.click('Delete');
+  await page.click('Studied today: 9 min');
+  await page.until(() => document.querySelector('dialog[open]')?.innerText.includes('Removed books'));
+});
+
+test('pausing keeps the time, and time the computer slept is not counted', async (t) => {
+  const page = await openApp(t);
+  await movableClock(page);
+  await page.click('Start session');
+  await pass(page, 3);
+  await page.click('Pause session');
+  await keptMinutes(page, 3);
+  await pass(page, 30);
+  await page.click('Resume session');
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  await pass(page, 480);
+  await page.until(() => document.body.innerText.includes('I stopped the clock at'));
+  assert.deepEqual(await kept(page), { '': 3 });
+});

@@ -6,20 +6,18 @@ import { openApp } from './app.mjs';
 const canvasMegabytes = (page) => page.run(() =>
   [...document.querySelectorAll('canvas')].reduce((total, canvas) => total + canvas.width * canvas.height * 4, 0) / 2 ** 20);
 
-test('hiding the tab saves the page you scrolled to', async (t) => {
+test('closing at once keeps the page you scrolled to', async (t) => {
   const page = await openApp(t);
   await page.addPdf(6);
   await page.openBook();
   await page.click('Switch to continuous scroll');
   await page.until(() => document.querySelectorAll('[data-page-number]').length === 6);
-  const last = await page.run(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await page.reloadAfter(async () => {
     document.querySelector('[data-page-number="4"]').scrollIntoView();
     await new Promise((resolve) => setTimeout(resolve, 60));
-    window.dispatchEvent(new Event('pagehide'));
-    return (await testTools.stored('pdfs'))[0].lastPage;
   });
-  assert.equal(last, 4);
+  assert.equal((await page.stored('pdfs'))[0].lastPage, 4);
 });
 
 test('continuous scroll of a long PDF stays small, and still tracks pages and ink', async (t) => {

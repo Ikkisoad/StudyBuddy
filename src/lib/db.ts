@@ -1,7 +1,9 @@
-import type { Annotation, AnnotationPage, BookTab, PageAnnotationsRecord, PdfMeta, StudyBackup } from '../types';
+import type { Annotation, AnnotationPage, BookTab, PageAnnotationsRecord, PdfMeta, StudyBackup, StudyTimeRecord } from '../types';
 import { checkStudyBackup, findSameFile, mergeTabs } from './backup';
 import { changeHomeworkPages, type HomeworkChange } from './homework';
 import type { ImagePage } from './imageDocument';
+import { studyTimeKey } from './studyTime';
+import type { UnsavedWork } from './unsaved';
 
 const DB_NAME = 'studybuddy-japanese-pdf';
 const DB_VERSION = 3;
@@ -200,6 +202,23 @@ export async function deleteTab(id: string): Promise<void> {
   await done;
 }
 
+export async function listStudyTime(): Promise<StudyTimeRecord[]> {
+  const db = await openDB();
+  return reqToPromise(db.transaction(STORE_STUDY_TIME).objectStore(STORE_STUDY_TIME).getAll() as IDBRequest<StudyTimeRecord[]>);
+}
+
+/** Adds to the time studied on a day with a book. An empty `pdfId` means no book was open. */
+export async function saveStudyTime(day: string, pdfId: string, ms: number): Promise<void> {
+  const db = await openDB();
+  const tx = db.transaction(STORE_STUDY_TIME, 'readwrite');
+  const done = txDone(tx);
+  const store = tx.objectStore(STORE_STUDY_TIME);
+  const key = studyTimeKey(day, pdfId);
+  const existing = await reqToPromise(store.get(key) as IDBRequest<StudyTimeRecord | undefined>);
+  store.put({ key, day, pdfId, ms: (existing?.ms ?? 0) + ms } satisfies StudyTimeRecord);
+  await done;
+}
+
 export async function updateHomework(pdfId: string, change: HomeworkChange) {
   let newlyCompleted = false;
   const updated = await updatePdfMeta(pdfId, (existing) => {
@@ -285,14 +304,27 @@ export async function saveAnnotations(
   return sortedPages;
 }
 
+/** Saves what a closed page left behind, except where something newer has been saved since. */
+export async function saveUnsavedWork({ pdfId, at, progress, pages }: UnsavedWork): Promise<void> {
+  const db = await openDB();
+  const store = db.transaction(STORE_ANNOTATIONS).objectStore(STORE_ANNOTATIONS);
+  const saved = await Promise.all(pages.map(([page]) =>
+    reqToPromise(store.get(annotationKey(pdfId, page)) as IDBRequest<PageAnnotationsRecord | undefined>)));
+  await saveAnnotations(pdfId, new Map(pages.filter((_, index) => (saved[index]?.updatedAt ?? 0) <= at)));
+  if (progress) {
+    await updatePdfMeta(pdfId, (book) => book.lastOpenedAt <= at ? { ...progress, lastOpenedAt: at } : {});
+  }
+}
+
 export async function exportStudyBackup(): Promise<StudyBackup> {
   const db = await openDB();
-  const tx = db.transaction([STORE_PDFS, STORE_ANNOTATIONS, STORE_TABS], 'readonly');
+  const tx = db.transaction([STORE_PDFS, STORE_ANNOTATIONS, STORE_TABS, STORE_STUDY_TIME], 'readonly');
   const pdfs = await reqToPromise(tx.objectStore(STORE_PDFS).getAll() as IDBRequest<PdfMeta[]>);
   const annotations = await reqToPromise(
     tx.objectStore(STORE_ANNOTATIONS).getAll() as IDBRequest<PageAnnotationsRecord[]>
   );
   const tabs = await reqToPromise(tx.objectStore(STORE_TABS).getAll() as IDBRequest<BookTab[]>);
+  const studyTime = await reqToPromise(tx.objectStore(STORE_STUDY_TIME).getAll() as IDBRequest<StudyTimeRecord[]>);
 
   return {
     version: 1,
@@ -300,6 +332,7 @@ export async function exportStudyBackup(): Promise<StudyBackup> {
     pdfs: pdfs.map(({ thumbnailDataUrl: _thumb, ...rest }) => rest),
     annotations,
     tabs,
+    studyTime,
   };
 }
 
@@ -317,7 +350,7 @@ export interface RestoreResult {
 export async function importStudyBackup(file: unknown): Promise<RestoreResult> {
   const backup = checkStudyBackup(file);
   const db = await openDB();
-  const tx = db.transaction([STORE_PDFS, STORE_ANNOTATIONS, STORE_TABS], 'readwrite');
+  const tx = db.transaction([STORE_PDFS, STORE_ANNOTATIONS, STORE_TABS, STORE_STUDY_TIME], 'readwrite');
   const done = txDone(tx);
   try {
     const pdfStore = tx.objectStore(STORE_PDFS);
@@ -356,6 +389,15 @@ export async function importStudyBackup(file: unknown): Promise<RestoreResult> {
         key: annotationKey(book.id, pageNumber), pdfId: book.id, pageNumber, annotations, updatedAt,
       } satisfies PageAnnotationsRecord);
       pages += 1;
+    }
+
+    // Time is never added up, so restoring twice counts once: the longer of the two is kept.
+    const timeStore = tx.objectStore(STORE_STUDY_TIME);
+    for (const { day, pdfId: savedId, ms } of backup.studyTime ?? []) {
+      const pdfId = restored.get(savedId)?.id ?? savedId;
+      const key = studyTimeKey(day, pdfId);
+      const existing = await reqToPromise(timeStore.get(key) as IDBRequest<StudyTimeRecord | undefined>);
+      timeStore.put({ key, day, pdfId, ms: Math.max(ms, existing?.ms ?? 0) } satisfies StudyTimeRecord);
     }
 
     // List the marked pages from the ink that is really stored, including pages newer than the backup.

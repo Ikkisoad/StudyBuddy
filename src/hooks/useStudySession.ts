@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { pauseStudySession, startStudySession, studyElapsed, updateStudyFocus, type StudySession } from '../lib/studySession';
+import { countedStudyTime, pauseStudySession, startStudySession, studyElapsed, updateStudyFocus, type StudySession } from '../lib/studySession';
 
 interface StudySessionOptions {
   awayMinutes: number;
   desktopReminders: boolean;
   quiet: boolean;
+  /** The book being read, or '' for none. */
+  pdfId: string;
+  /** Called every few seconds with newly studied time, and at once when the timer or the book stops. */
+  onStudied: (pdfId: string, ms: number) => void;
 }
 
-export function useStudySession({ awayMinutes, desktopReminders, quiet }: StudySessionOptions) {
+/** At most this much is lost when the page closes with the timer running. */
+const RECORD_EVERY_MS = 5000;
+
+export function useStudySession({ awayMinutes, desktopReminders, quiet, pdfId, onStudied }: StudySessionOptions) {
   const [session, setSession] = useState<StudySession | null>(null);
   const sessionRef = useRef(session);
   const [now, setNow] = useState(Date.now);
@@ -15,17 +22,53 @@ export function useStudySession({ awayMinutes, desktopReminders, quiet }: StudyS
   const active = session !== null && session.startedAt !== null;
   const pausedForAway = session?.pausedForAway ?? false;
 
+  const pdfIdRef = useRef(pdfId);
+  const onStudiedRef = useRef(onStudied);
+  const recorded = useRef({ total: 0, at: 0 });
+
+  useEffect(() => {
+    onStudiedRef.current = onStudied;
+  }, [onStudied]);
+
+  const record = useCallback((current: StudySession | null) => {
+    const total = countedStudyTime(current, Date.now());
+    const ms = total - recorded.current.total;
+    recorded.current.at = Date.now();
+    if (ms <= 0) return;
+    recorded.current.total = total;
+    onStudiedRef.current(pdfIdRef.current, ms);
+  }, []);
+
+  // Time up to a change of book belongs to the book before it.
+  useEffect(() => {
+    pdfIdRef.current = pdfId;
+    return () => record(sessionRef.current);
+  }, [pdfId, record]);
+
   const publish = useCallback((next: StudySession | null) => {
+    if (next?.startedAt === null) record(next);
     sessionRef.current = next;
     setSession(next);
     setNow(Date.now());
-  }, []);
+  }, [record]);
 
   useEffect(() => {
     if (!active) return;
-    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    let last = Date.now();
+    const tick = window.setInterval(() => {
+      const previous = last;
+      last = Date.now();
+      const current = sessionRef.current;
+      // The computer slept: nothing ran for a while, although nobody left the tab.
+      if (current && current.awaySince === null && !keepRunning && last - previous >= awayMinutes * 60_000) {
+        publish(pauseStudySession(current, previous, true));
+        return;
+      }
+      if (last - recorded.current.at >= RECORD_EVERY_MS) record(current);
+      setNow(last);
+    }, 1000);
     return () => window.clearInterval(tick);
-  }, [active]);
+  }, [active, awayMinutes, keepRunning, publish, record]);
 
   useEffect(() => {
     if (!active || keepRunning) return;
@@ -101,6 +144,8 @@ export function useStudySession({ awayMinutes, desktopReminders, quiet }: StudyS
     const timestamp = Date.now();
     const checked = current && updateStudyFocus(current, false, timestamp, awayMinutes * 60_000);
     const elapsed = studyElapsed(checked, timestamp);
+    record(checked);
+    recorded.current.total = 0;
     publish(null);
     setKeepRunning(false);
     return elapsed;

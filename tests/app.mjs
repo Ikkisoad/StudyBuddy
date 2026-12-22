@@ -143,6 +143,11 @@ export async function openApp(t, { width = 1280, height = 900 } = {}) {
       await send('Page.navigate', { url: process.env.STUDYBUDDY_TEST_URL });
       await page.until(() => document.querySelector('h1')?.innerText === 'StudyBuddy' && !document.body.innerText.includes('Opening your study desk'));
     },
+    /** Runs a function in the page and reloads for real in the same moment, as closing the tab would. */
+    async reloadAfter(fn) {
+      await page.run(`async () => { await (${fn})(); window.old = true; setTimeout(() => location.reload(), 0); }`);
+      await page.until(() => !window.old && document.querySelector('h1')?.innerText === 'StudyBuddy' && !document.body.innerText.includes('Opening your study desk'));
+    },
     async click(label) {
       await page.until((name) => { const button = testTools.button(name); return button && !button.disabled; }, label);
       await page.run((name) => testTools.button(name).click(), label);

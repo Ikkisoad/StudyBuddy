@@ -93,3 +93,24 @@ test('a big PDF is read in parts, and a file that cannot be read says so', async
   await page.run(() => document.querySelector('article').click());
   await page.until(() => document.body.innerText.includes('Unable to open this PDF'));
 });
+
+test('a note typed just before closing is kept, unless something newer was saved', async (t) => {
+  const page = await openApp(t);
+  await page.addPdf(2);
+  await page.openBook();
+  await page.key('t');
+  await page.draw([[0.3, 0.3]]);
+  await page.until(() => document.activeElement?.tagName === 'TEXTAREA');
+  await page.reloadAfter(() => document.execCommand('insertText', false, '最後の字'));
+  assert.deepEqual((await strokes(page)).map(({ text }) => text), ['最後の字']);
+  assert.equal(await page.run(() => Object.keys(localStorage).filter((key) => key.includes('unsaved')).length), 0);
+  assert.deepEqual((await page.stored('pdfs'))[0].annotatedPages, [1]);
+
+  // Left behind long ago by another tab.
+  await page.run(async () => localStorage.setItem('studybuddy.unsaved.x', JSON.stringify({
+    pdfId: (await testTools.stored('pdfs'))[0].id, at: 1000, progress: { lastPage: 2, maxPageReached: 2 }, pages: [[1, []]],
+  })));
+  await page.load();
+  assert.equal((await strokes(page)).length, 1);
+  assert.equal((await page.stored('pdfs'))[0].lastPage, 1);
+});

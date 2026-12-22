@@ -43,7 +43,7 @@ npm run build       # typecheck, then a production build into dist/
 | `src/lib/readingDocument.ts` | What the reader needs from a book. `pdf.ts` and `imageDocument.ts` provide it |
 | `src/lib/documentImport.ts`, `zip.ts` | What was picked or dropped, as books to add; reading a CBZ |
 | `src/lib/ink.ts` | Drawing and erasing strokes, and drawing notes for the PNG export |
-| `src/lib/homework.ts`, `studySession.ts`, `format.ts`, `titleUtils.ts` | Pure rules, with no browser needed |
+| `src/lib/homework.ts`, `studySession.ts`, `studyTime.ts`, `format.ts`, `titleUtils.ts` | Pure rules, with no browser needed |
 | `src/lib/renshuu.ts`, `renshuuKey.ts` | The Renshuu dictionary API; its encrypted key |
 | `tests/` | The tests, and what runs them |
 | `public/` | PDF.js's own character maps, fonts and decoders, with their licences |
@@ -56,16 +56,17 @@ This is the part that can't be rebuilt. Be careful with it.
   cover), `pdfFiles` (a `Blob` for a PDF, or an `ArrayBuffer` until an old one is next opened; a list
   of image blobs for a folder or a CBZ) and
   `annotations` (one record per page, `<book>:<page>` or `<book>:answer:<page>`),
-  `tabs` (the owner's own library tabs; a book's `tabId` says which one it is in) and `studyTime`.
+  `tabs` (the owner's own library tabs; a book's `tabId` says which one it is in) and `studyTime` (time studied, per day and book).
 - Positions and widths of ink and notes are fractions of the page, never pixels.
 - Records written by older versions must keep opening. A new field is optional and has a default
   where it is read. A change to the stores raises `DB_VERSION` with a tested upgrade.
-- A backup (JSON) holds the `pdfs`, `annotations` and `tabs` records. It leaves out the book files,
+- A backup (JSON) holds the `pdfs`, `annotations`, `tabs` and `studyTime` records. It leaves out the book files,
   covers, preferences and the Renshuu key. A change to what is stored is also made in the backup,
   its restore and its checks.
 - A restored book whose file isn't here has `needsFile`. Adding a file of the same size and page
   count joins it.
-- Preferences are in `localStorage` under `studybuddy.*`.
+- Preferences are in `localStorage` under `studybuddy.*`. So is what a closing page couldn't save
+  in time (`studybuddy.unsaved.*`, `src/lib/unsaved.ts`), until the next start saves it.
 - The Renshuu key is encrypted in its own database, `studybuddy-secrets`, and goes only to `api.renshuu.org`. Never
   print it, log it, or put it in a backup, a test or a commit. Tests never call Renshuu.
 

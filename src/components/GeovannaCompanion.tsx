@@ -19,6 +19,10 @@ interface GeovannaCompanionProps {
   quiet: boolean;
   onQuietChange: (quiet: boolean) => void;
   onOpenHomework: () => void;
+  /** The book being read, or '' for none. */
+  pdfId: string;
+  onStudied: (pdfId: string, ms: number) => void;
+  onOpenStudyTime: () => void;
   onNotify: (message: string) => void;
 }
 
@@ -39,7 +43,8 @@ const ARROW_MOVES: Partial<Record<string, GeovannaPosition>> = {
 };
 
 export function GeovannaCompanion({
-  unfinished, reaction, preferences: prefs, onPreferencesChange, quiet, onQuietChange, onOpenHomework, onNotify,
+  unfinished, reaction, preferences: prefs, onPreferencesChange, quiet, onQuietChange, onOpenHomework, pdfId, onStudied,
+  onOpenStudyTime, onNotify,
 }: GeovannaCompanionProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragPosition, setDragPosition] = useState<GeovannaPosition | null>(null);
@@ -50,7 +55,7 @@ export function GeovannaCompanion({
   const gesture = useRef<DragGesture | null>(null);
   const suppressPointerClick = useRef(false);
   const subdued = quiet || prefs.hidden;
-  const timer = useStudySession({ awayMinutes: prefs.awayMinutes, desktopReminders: prefs.desktopReminders, quiet: subdued });
+  const timer = useStudySession({ awayMinutes: prefs.awayMinutes, desktopReminders: prefs.desktopReminders, quiet: subdued, pdfId, onStudied });
   const time = formatStudyTime(timer.elapsedMs);
   const timerAction = timer.active ? 'Pause session' : timer.hasSession ? 'Resume session' : 'Start session';
   const TimerActionIcon = timer.active ? Pause : Play;
@@ -228,6 +233,7 @@ export function GeovannaCompanion({
               </label>
             )}
             <div className="mt-2 grid gap-1 border-t border-border-warm pt-2 text-left text-xs font-medium">
+              <button type="button" onClick={() => { setMenuOpen(false); onOpenStudyTime(); }} className="rounded-lg p-2 text-left hover:bg-washi">Study time</button>
               <button type="button" onClick={() => onPreferencesChange({ corner: prefs.corner === 'right' ? 'left' : 'right', position: null })} className="rounded-lg p-2 text-left hover:bg-washi">
                 Move to {prefs.corner === 'right' ? 'left' : 'right'} corner
               </button>

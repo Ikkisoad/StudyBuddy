@@ -45,6 +45,7 @@ import { openImageDocument } from '../lib/imageDocument';
 import { MAX_READER_ZOOM, MIN_READER_ZOOM, type ReaderZoom } from '../lib/readerZoom';
 import type { ReadingDocument } from '../lib/readingDocument';
 import { selectionInside } from '../lib/selection';
+import { leaveUnsaved } from '../lib/unsaved';
 import { DictionarySidebar, type DictionaryLookup } from './DictionarySidebar';
 import { EditableTitle } from './EditableTitle';
 import { PdfPageSurface } from './PdfPageSurface';
@@ -209,6 +210,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const saveTimerRef = useRef<number | null>(null);
   const metaSaveTimerRef = useRef<number | null>(null);
   const pendingMetaWriteRef = useRef<(() => Promise<void>) | null>(null);
+  /** When the page position that isn't in the database yet was reached. */
+  const unsavedProgressRef = useRef<number | null>(null);
   const latestMetaRef = useRef<PdfMeta>(pdf);
   const programmaticScrollRef = useRef(false);
   const didInitialScrollRef = useRef(false);
@@ -256,6 +259,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         lastOpenedAt: now,
       };
       latestMetaRef.current = updatedLocal;
+      unsavedProgressRef.current = now;
 
       const doWrite = async () => {
         pendingMetaWriteRef.current = null;
@@ -264,6 +268,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           maxPageReached: nextMax,
           lastOpenedAt: now,
         });
+        if (unsavedProgressRef.current === now) unsavedProgressRef.current = null;
         if (res) {
           latestMetaRef.current = res;
           onMetaUpdated(res);
@@ -300,13 +305,23 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     const onVisibilityChange = () => {
       if (document.hidden) saveNow();
     };
-    window.addEventListener('pagehide', saveNow);
+    const onPageHide = () => {
+      const pages = [...pendingSavesRef.current];
+      if (pages.length === 0 && unsavedProgressRef.current === null) return;
+      const { lastPage, maxPageReached } = latestMetaRef.current;
+      leaveUnsaved({
+        pdfId: pdf.id, at: Date.now(), pages,
+        progress: unsavedProgressRef.current === null ? undefined : { lastPage, maxPageReached },
+      });
+      saveNow();
+    };
+    window.addEventListener('pagehide', onPageHide);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
-      window.removeEventListener('pagehide', saveNow);
+      window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [flushSaves]);
+  }, [flushSaves, pdf.id]);
 
   // Load pages and saved annotations.
   useEffect(() => {

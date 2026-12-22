@@ -1,4 +1,4 @@
-import type { Annotation, BookTab, PageAnnotationsRecord, PdfMeta, StudyBackup } from '../types';
+import type { Annotation, BookTab, PageAnnotationsRecord, PdfMeta, StudyBackup, StudyTimeRecord } from '../types';
 
 type BackupBook = StudyBackup['pdfs'][number];
 
@@ -59,10 +59,16 @@ function isTab(value: unknown): value is BookTab {
     typeof value.name === 'string' && value.name.trim() !== '' && isNumber(value.order);
 }
 
+function isStudyTime(value: unknown): value is StudyTimeRecord {
+  return isRecord(value) && typeof value.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(value.day) &&
+    typeof value.pdfId === 'string' && isNumber(value.ms) && value.ms >= 0;
+}
+
 /** Checks a whole backup file before any of it is used. Throws if any part is damaged. */
 export function checkStudyBackup(value: unknown): StudyBackup {
   if (!isRecord(value) || value.version !== 1 || !isListOf(value.pdfs, isBook) || !isListOf(value.annotations, isAnnotatedPage) ||
-      !isOptional(value.tabs, (tabs) => isListOf(tabs, isTab))) {
+      !isOptional(value.tabs, (tabs) => isListOf(tabs, isTab)) ||
+      !isOptional(value.studyTime, (records) => isListOf(records, isStudyTime))) {
     throw new Error('Invalid StudyBuddy backup file.');
   }
   return value as unknown as StudyBackup;

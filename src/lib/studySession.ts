@@ -11,6 +11,11 @@ export function studyElapsed(session: StudySession | null, now: number): number 
   return session.elapsedMs + activeMs;
 }
 
+/** Time that will not be taken back. While the user is away, that is the time until they left. */
+export function countedStudyTime(session: StudySession | null, now: number): number {
+  return studyElapsed(session, session?.awaySince ?? now);
+}
+
 export function startStudySession(session: StudySession | null, now: number): StudySession {
   return { elapsedMs: session?.elapsedMs ?? 0, startedAt: now, awaySince: null, pausedForAway: false };
 }
