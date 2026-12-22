@@ -12,6 +12,8 @@ import { createId } from '../lib/format';
 import {
   drawStroke,
   hitTestStroke,
+  NOTE_LINE_HEIGHT,
+  noteLayout,
   renderAnnotationsToCanvas,
 } from '../lib/ink';
 import { clampViewportScale, type ReadingDocument } from '../lib/readingDocument';
@@ -226,7 +228,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
       ctx.clearRect(0, 0, pixelW, pixelH);
       return;
     }
-    renderAnnotationsToCanvas(ctx, annotations, pixelW, pixelH, { includeText: false });
+    renderAnnotationsToCanvas(ctx, annotations, pixelW, pixelH);
   }, [annotations, annotationsVisible, displayWidth, displayHeight, dpr]);
 
   const getNormalizedPoint = useCallback((e: React.PointerEvent): StrokePoint => {
@@ -548,13 +550,10 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
             const selectedWord = (isEditing || trackRenderedSelection) && noteSelection?.id === note.id ? noteSelection.text : '';
             const centeredHorizontally = note.anchor === 'center';
             const centeredVertically = centeredHorizontally || note.anchor === 'left-center';
-            const fontSizePx = Math.max(11, note.fontSize * (pageDocument ? displayWidth : Math.max(550, displayWidth)));
+            const { fontSize: fontSizePx, room: noteWidth, maxWidth } = noteLayout(note, displayWidth, !pageDocument);
             const editorRows = Math.max(1, note.text.split('\n').length);
-            const noteWidth = centeredHorizontally
-              ? Math.max(152, 2 * Math.min(note.x, 1 - note.x) * displayWidth)
-              : (1 - note.x - 0.02) * displayWidth;
             const spaceAboveNote = note.y * displayHeight -
-              (centeredVertically ? (editorRows * fontSizePx * 1.38) / 2 + 6 : 0);
+              (centeredVertically ? (editorRows * fontSizePx * NOTE_LINE_HEIGHT) / 2 + 6 : 0);
             const controlsWidth = selectedWord ? 88 : 68;
             const alignControlsRight = centeredHorizontally ? note.x * displayWidth < 76 : noteWidth < controlsWidth;
             const acceptsPointer = pageDocument || isEditing || (tool !== 'pen' && tool !== 'highlighter');
@@ -567,7 +566,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
                   top: `${note.y * 100}%`,
                   translate: centeredVertically ? `${centeredHorizontally ? '-50%' : '0'} -50%` : undefined,
                   width: centeredHorizontally ? 'max-content' : undefined,
-                  maxWidth: `${pageDocument ? Math.max(140, noteWidth) : noteWidth}px`,
+                  maxWidth: `${maxWidth}px`,
                 }}
                 onClick={(e) => {
                   if (tool === 'eraser') {
@@ -691,7 +690,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
                     rows={editorRows}
                     style={{
                       fontSize: `${fontSizePx}px`,
-                      lineHeight: 1.38,
+                      lineHeight: NOTE_LINE_HEIGHT,
                       color: note.color,
                       minWidth: `${pageDocument ? 140 : Math.min(140, Math.max(1, noteWidth - 12))}px`,
                       maxWidth: '100%',
@@ -713,7 +712,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
                     data-note-text-id={note.id}
                     style={{
                       fontSize: `${fontSizePx}px`,
-                      lineHeight: 1.38,
+                      lineHeight: NOTE_LINE_HEIGHT,
                       color: note.color,
                     }}
                     className="whitespace-pre-wrap break-words font-medium select-text"

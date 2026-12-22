@@ -44,19 +44,9 @@ The queue at a glance, in its order.
 **Tier A**
 
 **Tier B**
-- N9 (S) - ask the browser to keep the library
-- N10 (S) - safe ground for database changes
-- N13 (S) - one bad image doesn't stop a whole folder
-- N14 (S) - exported PNGs wrap notes like the screen does
-- N15 (S) - contrast and screen reader names
-- N16 (S) - lighter start: smaller Geovanna images, PDF code loaded when needed
-- N17 (S) - README covers the whole app
-- N19 (S) - the Renshuu key isn't kept as plain text
-- N20 (S) - reset a book's progress
-- N21 (S) - credits for Geovanna and the PDF files
 
 **Tier C**
-- N18 (M) - big PDFs open with less memory (after N10)
+- N18 (M) - big PDFs open with less memory
 
 **Tier D**
 - N22 (S) - look up words selected in a PDF
@@ -93,51 +83,17 @@ they are, and a book still counts as Done at its last page.
 - N8. Books open from the keyboard. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n8)).
 
 #### B. Small improvements
-- <a id="n9"></a>N9. **Ask the browser to keep the library (S).** Added 21 December 2026.
-  **Seen:** the storage isn't marked as persistent, so a browser short of disk space may delete it.
-  - **Done when:** the app asks for it when a book is added, and says so if the browser refuses.
-- <a id="n10"></a>N10. **Safe ground for database changes (S).** Added 21 December 2026. **Read:**
-  the database is still version 1, so no upgrade has ever run, and with StudyBuddy open in two
-  tabs a first one would wait forever. After N1.
-  - **Done when:** a test upgrades a version 1 library with nothing lost, and an older tab is told
-    to reload.
+- N9. Ask the browser to keep the library. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n9)).
+- N10. Safe ground for database changes. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n10)).
 - N12. Ctrl shortcuts don't switch tools. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n12)).
-- <a id="n13"></a>N13. **One bad image doesn't stop a whole folder (S).** Added 21 December 2026.
-  **Read:** a single unreadable page refuses the import, and so would the hidden `._` files that a
-  Mac leaves in copied folders.
-  - **Done when:** hidden files are skipped, and the other pages are added with a message naming
-    the ones that weren't.
-- <a id="n14"></a>N14. **Exported PNGs wrap notes like the screen does (S).** Added 21 December
-  2026. **Read:** on screen a long note wraps at the page's edge; in the PNG it is one line that
-  runs off the page.
-  - **Done when:** a long Japanese note looks the same in both.
-- <a id="n15"></a>N15. **Contrast and screen reader names (S).** Added 21 December 2026. **Read:**
-  the dimmest grey text is about 3.8:1 on the panels, under the usual 4.5:1, and often tiny. The
-  chosen tool, filter and layout are shown by colour alone.
-  - **Done when:** small text reaches 4.5:1, and a screen reader says which one is chosen.
-- <a id="n16"></a>N16. **Lighter start (S).** Added 21 December 2026. **Seen in the build:**
-  Geovanna's five pictures are 3.1 MB, and the code is one 792 KB file that includes the PDF
-  reader even for the library.
-  - **Done when:** the pictures are under 0.5 MB together with no visible change at her largest
-    size, and the PDF code loads with the first book.
-- <a id="n17"></a>N17. **README covers the whole app (S).** Added 21 December 2026. It leaves out
-  homework, Geovanna, the dictionary and the Renshuu key, and doesn't say that a backup holds no
-  book files.
-  - **Done when:** each has a short entry.
-- <a id="n19"></a>N19. **The Renshuu key isn't kept as plain text (S).** Added 21 December 2026, from
-  your answer: "Make sure it is safely stored".
-  - Keep it encrypted, with a browser key that scripts can use but never read out. A key saved
-    before this is moved over and its plain copy removed.
-  - **Done when:** the key is nowhere in `localStorage` or a backup, and lookups still work after
-    a reload.
-- <a id="n20"></a>N20. **Reset a book's progress (S).** Added 21 December 2026, from your answer on
-  books counting as Done at the last page: "fine, but allow the user to reset the progress".
-  - **Done when:** a book can be set back to New from the library, after a confirmation, with its
-    notes, bookmarks and homework kept.
-- <a id="n21"></a>N21. **Credits (S).** Added 21 December 2026, from your answer: "Geovanna is my OC,
-  the sprites were made with GPT".
-  - **Done when:** `CREDITS.md` lists Geovanna, the PDF.js files in `public/` and the packages,
-    with their licences.
+- N13. One bad image doesn't stop a whole folder. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n13)).
+- N14. Exported PNGs wrap notes like the screen does. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n14)).
+- N15. Contrast and screen reader names. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n15)).
+- N16. Lighter start. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n16)).
+- N17. README covers the whole app. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n17)).
+- N19. The Renshuu key isn't kept as plain text. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n19)).
+- N20. Reset a book's progress. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n20)).
+- N21. Credits. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n21)).
 
 #### C. Bigger improvements
 - <a id="n18"></a>N18. **Big PDFs open with less memory (M).** Added 21 December 2026. **Read:**

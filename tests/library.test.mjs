@@ -33,3 +33,64 @@ test('image folder pages are in reading order', async (t) => {
   const names = await page.run(async () => (await testTools.stored('pdfFiles'))[0].data.map(({ image }) => image.name));
   assert.deepEqual(names, ['1.png', '2.png', '10.png']);
 });
+
+test('hidden and broken images are left out, and the rest of the folder is added', async (t) => {
+  const page = await openApp(t);
+  await page.run(async () => {
+    const junk = (name) => new File(['not an image'], name, { type: 'image/png' });
+    const half = await testTools.image('3', '3.png');
+    const files = [junk('._1.png'), junk('1.jpg'), await testTools.image('2', '2.png'), new File([half.slice(0, 40)], '0.png'), await testTools.image('4', '4.png')];
+    testTools.choose(document.querySelector('input[webkitdirectory]'), files, files.map(({ name }) => `my_manga/${name}`));
+  });
+  await page.until(() => document.querySelector('[role=status][aria-live]')?.innerText.includes('Left out 2 pages that couldn’t be read: 0.png, 1.jpg.'));
+  assert.deepEqual(await page.run(async () => (await testTools.stored('pdfFiles'))[0].data.map(({ image }) => image.name)), ['2.png', '4.png']);
+  const [book] = await page.stored('pdfs');
+  assert.equal(book.pageCount, 2);
+  assert.equal('skipped' in book, false);
+});
+
+for (const view of ['Grid view', 'List view']) {
+  test(`progress can be reset in ${view.toLowerCase()}, and only after confirming`, async (t) => {
+    const page = await openApp(t);
+    await page.addPdf(4);
+    await page.run(async () => {
+      const db = await import('/src/lib/db.ts');
+      const [{ id }] = await db.listPdfs();
+      await db.updatePdfMeta(id, { lastPage: 4, maxPageReached: 4, bookmarks: [2], lastOpenedAt: Date.now() + 1000 });
+      await db.updateHomework(id, { type: 'add', pages: [3] });
+    });
+    await page.load();
+    await page.click(view);
+    await page.click('Reset progress of test book');
+    await page.shot(`reset-${view.slice(0, 4).toLowerCase()}`);
+    assert.equal((await page.stored('pdfs'))[0].lastPage, 4);
+    await page.click('Reset progress');
+    await page.until(async () => (await testTools.stored('pdfs'))[0].lastPage === 1);
+    const [book] = await page.stored('pdfs');
+    assert.deepEqual([book.maxPageReached, book.bookmarks, book.homeworkPages.length], [1, [2], 1]);
+    await page.click('New');
+    await page.until(() => document.body.innerText.includes('test book'));
+  });
+}
+
+test('PDF.js loads with the first PDF, not with the library', async (t) => {
+  const page = await openApp(t);
+  const loaded = () => page.run(() => performance.getEntriesByType('resource').some(({ name }) => name.includes('pdfjs-dist')));
+  assert.equal(await loaded(), false);
+  await page.addPdf(1);
+  assert.equal(await loaded(), true);
+});
+
+test('the backup menu says when the browser may delete the library', async (t) => {
+  const page = await openApp(t);
+  for (const kept of [false, true]) {
+    await page.run((answer) => {
+      navigator.storage.persist = async () => { window.asked = true; return answer; };
+    }, kept);
+    await page.addPdf(kept ? 2 : 1);
+    await page.until(() => window.asked);
+    await page.click('Backup options');
+    await page.until((answer) => document.body.innerText.includes('hasn’t promised to keep your library') === !answer, kept);
+    await page.run(() => document.querySelector('.fixed.inset-0.z-40').click());
+  }
+});

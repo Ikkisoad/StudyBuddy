@@ -75,6 +75,8 @@ const ThumbnailItem: React.FC<{
       ref={ref}
       type="button"
       onClick={onClick}
+      aria-label={`Page ${pageNumber}${isBookmarked ? ', bookmarked' : ''}${hasNotes ? ', has notes' : ''}`}
+      aria-current={isCurrent ? 'page' : undefined}
       className={`group w-full flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all cursor-pointer ${
         isCurrent
           ? 'bg-hanko/10 ring-1 ring-hanko/40'
@@ -87,7 +89,7 @@ const ThumbnailItem: React.FC<{
         }`}
       >
         {url ? (
-          <img src={url} alt={`Page ${pageNumber}`} className="w-full h-full object-contain" />
+          <img src={url} alt="" className="w-full h-full object-contain" />
         ) : (
           <span className="text-[11px] text-[#737373] tabular-nums">{pageNumber}</span>
         )}
@@ -150,6 +152,7 @@ export const ReaderSidebar: React.FC<ReaderSidebarProps> = ({
       <div className="p-2 border-b border-border-warm flex gap-1 bg-washi/80">
         <button
           type="button"
+          aria-pressed={tab === 'pages'}
           onClick={() => setTab('pages')}
           className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
             tab === 'pages' ? 'bg-hanko text-[#0a0a0a] shadow-xs' : 'text-ink-muted hover:text-ink'
@@ -159,6 +162,7 @@ export const ReaderSidebar: React.FC<ReaderSidebarProps> = ({
         </button>
         <button
           type="button"
+          aria-pressed={tab === 'marks'}
           onClick={() => setTab('marks')}
           className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
             tab === 'marks' ? 'bg-hanko text-[#0a0a0a] shadow-xs' : 'text-ink-muted hover:text-ink'

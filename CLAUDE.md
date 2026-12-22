@@ -43,7 +43,7 @@ npm run build       # typecheck, then a production build into dist/
 | `src/lib/readingDocument.ts` | What the reader needs from a book. `pdf.ts` and `imageDocument.ts` provide it |
 | `src/lib/ink.ts` | Drawing and erasing strokes, and drawing notes for the PNG export |
 | `src/lib/homework.ts`, `studySession.ts`, `format.ts`, `titleUtils.ts` | Pure rules, with no browser needed |
-| `src/lib/renshuu.ts` | The Renshuu dictionary API and its key |
+| `src/lib/renshuu.ts`, `renshuuKey.ts` | The Renshuu dictionary API; its encrypted key |
 | `tests/` | The tests, and what runs them |
 | `public/` | PDF.js's own character maps, fonts and decoders, with their licences |
 
@@ -51,7 +51,7 @@ npm run build       # typecheck, then a production build into dist/
 
 This is the part that can't be rebuilt. Be careful with it.
 
-- IndexedDB `studybuddy-japanese-pdf`, version 1: `pdfs` (titles, progress, bookmarks, homework,
+- IndexedDB `studybuddy-japanese-pdf`, version 2: `pdfs` (titles, progress, bookmarks, homework,
   cover), `pdfFiles` (an `ArrayBuffer` for a PDF, a list of image blobs for a folder) and
   `annotations` (one record per page, `<book>:<page>` or `<book>:answer:<page>`).
 - Positions and widths of ink and notes are fractions of the page, never pixels.
@@ -63,7 +63,7 @@ This is the part that can't be rebuilt. Be careful with it.
 - A restored book whose file isn't here has `needsFile`. Adding a file of the same size and page
   count joins it.
 - Preferences are in `localStorage` under `studybuddy.*`.
-- The Renshuu key is in `localStorage` as plain text and goes only to `api.renshuu.org`. Never
+- The Renshuu key is encrypted in its own database, `studybuddy-secrets`, and goes only to `api.renshuu.org`. Never
   print it, log it, or put it in a backup, a test or a commit. Tests never call Renshuu.
 
 ## Rules
@@ -76,8 +76,7 @@ This is the part that can't be rebuilt. Be careful with it.
   owner's decision.
 - Everything works with a keyboard and has a name a screen reader can read. Mark Japanese text
   with `lang="ja"`.
-- Art and other assets that aren't ours are listed with their licence in `CREDITS.md` (not
-  written yet, see QUESTIONS.md).
+- Art and other assets that aren't ours are listed with their licence in `CREDITS.md`.
 - Git: commit and push finished, checked work to `main` without asking. Commit only your own
   changes: the owner edits here too, so check `git status` first and leave their files alone.
 - Work comes from [ROADMAP.md](ROADMAP.md), and the owner's open questions are in

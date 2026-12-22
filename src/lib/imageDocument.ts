@@ -14,8 +14,9 @@ export interface ImagePage {
 
 const pageOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
+/** Hidden files are left out: a Mac adds a "._" twin for each image it copies. */
 export function isImagePageFile(path: string): boolean {
-  return /\.(png|jpe?g)$/i.test(path);
+  return /\.(png|jpe?g)$/i.test(path) && !/(^|\/)(\.|__MACOSX\/)/.test(path);
 }
 
 async function readPngSize(file: File, path: string) {
@@ -56,15 +57,26 @@ export async function prepareImageFolder(files: ImageFile[], folderName: string)
   if (sorted.length === 0) throw new Error('The folder contains no PNG or JPEG pages.');
 
   const pages: ImagePage[] = [];
+  const skipped: string[] = [];
+  let thumbnailDataUrl: string | undefined;
   for (const { file, path } of sorted) {
-    const size = /\.png$/i.test(path) ? await readPngSize(file, path) : await readJpegSize(file, path);
-    pages.push({ image: file, ...size });
+    try {
+      const size = /\.png$/i.test(path) ? await readPngSize(file, path) : await readJpegSize(file, path);
+      const page = { image: file, ...size };
+      // The first page that can be drawn is the cover.
+      thumbnailDataUrl ??= await renderPageThumbnail(openImageDocument([page]), 1, 320);
+      if (!thumbnailDataUrl) throw new Error(`"${path}" could not be drawn.`);
+      pages.push(page);
+    } catch (error) {
+      console.warn('Skipped a page', error);
+      skipped.push(path);
+    }
   }
+  if (pages.length === 0) throw new Error('None of the images in the folder could be read.');
 
-  const thumbnailDataUrl = await renderPageThumbnail(openImageDocument(pages), 1, 320);
-  if (!thumbnailDataUrl) throw new Error(`Could not read the cover page "${sorted[0].path}".`);
   return {
     data: pages,
+    skipped,
     title: cleanFileNameToTitle(folderName),
     pageCount: pages.length,
     fileSize: pages.reduce((total, { image }) => total + image.size, 0),

@@ -12,14 +12,15 @@ import {
   saveNewDocument,
   updateHomework,
   updatePdfMeta,
+  watchLibraryNotices,
+  type LibraryNotice,
 } from './lib/db';
 import type { DocumentImport } from './lib/documentImport';
 import { createId } from './lib/format';
 import type { HomeworkChange, HomeworkReaction } from './lib/homework';
 import { prepareImageFolder } from './lib/imageDocument';
-import { extractPdfImportInfo } from './lib/pdf';
 import { readReaderZoom, storeReaderZoom, type ReaderZoom } from './lib/readerZoom';
-import { readRenshuuKey, storeRenshuuKey } from './lib/renshuu';
+import { loadRenshuuKey, storeRenshuuKey } from './lib/renshuuKey';
 import type { PdfMeta } from './types';
 
 export const App: React.FC = () => {
@@ -29,13 +30,15 @@ export const App: React.FC = () => {
   const [importStatus, setImportStatus] = useState<string | undefined>();
   const importInProgress = useRef(false);
   const [libraryTab, setLibraryTab] = useState<LibraryTab>('library');
-  const [renshuuKey, setRenshuuKey] = useState(readRenshuuKey);
+  const [renshuuKey, setRenshuuKey] = useState('');
   const [readerLocation, setReaderLocation] = useState<{ pdfId: string; request?: HomeworkPageRequest } | null>(null);
   const [readerZoom, setReaderZoom] = useState(readReaderZoom);
   const [homeworkOpen, setHomeworkOpen] = useState(false);
   const [homeworkReaction, setHomeworkReaction] = useState<HomeworkReaction | null>(null);
   const [geovannaPreferences, updateGeovannaPreferences] = useGeovannaPreferences();
   const [geovannaQuiet, setGeovannaQuiet] = useState(false);
+  const [libraryNotice, setLibraryNotice] = useState<LibraryNotice>(null);
+  const [storageKept, setStorageKept] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const readerNavigation = useRef<ReaderNavigation>(null);
   const activePdf = pdfs.find((pdf) => pdf.id === readerLocation?.pdfId);
@@ -79,9 +82,16 @@ export const App: React.FC = () => {
     }
   }, [showToast]);
 
+  useEffect(() => watchLibraryNotices(setLibraryNotice), []);
+
   useEffect(() => {
     void refreshLibrary();
   }, [refreshLibrary]);
+
+  useEffect(() => {
+    loadRenshuuKey().then(setRenshuuKey, (error) => console.error('Failed to read the Renshuu key', error));
+    navigator.storage?.persisted?.().then(setStorageKept, () => {});
+  }, []);
 
   const handleImport = useCallback(
     async (imports: DocumentImport[]) => {
@@ -97,6 +107,7 @@ export const App: React.FC = () => {
       let importedCount = 0;
       let reunitedCount = 0;
       let errorMessage = '';
+      const skippedPages: string[] = [];
 
       try {
         for (const [index, item] of imports.entries()) {
@@ -104,9 +115,11 @@ export const App: React.FC = () => {
             ? `Importing ${index + 1} of ${imports.length} · ${item.name}…`
             : `Importing ${item.name}…`);
           try {
-            const { data, ...info } = item.type === 'pdf'
-              ? await extractPdfImportInfo(item.file)
+            const { data, skipped, ...info } = item.type === 'pdf'
+              // PDF.js is most of the app's size, so it loads with the first PDF.
+              ? { ...await import('./lib/pdf').then((pdf) => pdf.extractPdfImportInfo(item.file)), skipped: [] }
               : await prepareImageFolder(await item.getFiles(), item.name);
+            skippedPages.push(...skipped);
             const now = Date.now();
             const meta: PdfMeta = {
               ...info,
@@ -143,7 +156,13 @@ export const App: React.FC = () => {
         ? 'Added 1 book to your library.'
         : `Added ${importedCount} books to your library.`;
       const reunited = reunitedCount > 0 && 'The notes and progress from your backup are back.';
-      showToast(importedCount ? [added, reunited, errorMessage].filter(Boolean).join(' ') : errorMessage);
+      const skippedMessage = skippedPages.length > 0 &&
+        `Left out ${skippedPages.length === 1 ? 'a page' : `${skippedPages.length} pages`} that couldn’t be read: ${skippedPages.slice(0, 3).join(', ')}${skippedPages.length > 3 ? '…' : '.'}`;
+      if (importedCount) {
+        // Without this a browser that runs out of space may delete the library.
+        navigator.storage?.persist?.().then(setStorageKept, () => {});
+      }
+      showToast(importedCount ? [added, reunited, skippedMessage, errorMessage].filter(Boolean).join(' ') : errorMessage);
     },
     [showToast]
   );
@@ -157,6 +176,13 @@ export const App: React.FC = () => {
     },
     []
   );
+
+  const handleResetProgress = async (id: string) => {
+    const updated = await updatePdfMeta(id, (book) => ({ lastPage: 1, maxPageReached: 1, lastOpenedAt: book.addedAt }));
+    if (!updated) return;
+    setPdfs((prev) => prev.map((pdf) => pdf.id === id ? updated : pdf));
+    showToast(`“${updated.title}” is back at page 1. Its notes, bookmarks and homework are kept.`);
+  };
 
   const handleDeletePdf = useCallback(
     async (id: string) => {
@@ -179,8 +205,8 @@ export const App: React.FC = () => {
     setHomeworkOpen(true);
   };
 
-  const saveRenshuuKey = (key: string) => {
-    storeRenshuuKey(key);
+  const saveRenshuuKey = async (key: string) => {
+    await storeRenshuuKey(key);
     setRenshuuKey(key);
   };
 
@@ -303,6 +329,8 @@ export const App: React.FC = () => {
           onOpenPdf={(pdfId) => setReaderLocation({ pdfId })}
           onRenamePdf={handleRenamePdf}
           onDeletePdf={handleDeletePdf}
+          onResetProgress={(id) => void handleResetProgress(id)}
+          storageKept={storageKept}
           onExportBackup={handleExportBackup}
           onImportBackup={handleImportBackup}
         />
@@ -329,6 +357,19 @@ export const App: React.FC = () => {
           onOpenPage={openHomeworkPage}
           onDismiss={() => setHomeworkOpen(false)}
         />
+      )}
+
+      {libraryNotice && (
+        <div role="alert" className="fixed inset-x-0 top-0 z-[110] flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-hanko px-4 py-3 text-sm font-semibold text-[#0a0a0a]">
+          {libraryNotice === 'reload' ? (
+            <>
+              StudyBuddy was updated in another tab. Reload this one to keep studying.
+              <button type="button" onClick={() => window.location.reload()} className="rounded-lg bg-[#0a0a0a] px-3 py-1.5 text-xs text-[#fafafa] cursor-pointer">
+                Reload
+              </button>
+            </>
+          ) : 'StudyBuddy is being updated. Close its other tabs to go on.'}
+        </div>
       )}
 
       {/* Toast */}

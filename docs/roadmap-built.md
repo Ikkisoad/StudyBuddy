@@ -141,6 +141,118 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     Ctrl+Z and Ctrl+Y still undo and redo.
     - **Tests:** Ctrl+E and Ctrl+M leave the pen chosen; E, P and Ctrl+Z work.
 
+### <a id="n9"></a>N9. Ask the browser to keep the library
+
+- N9. **Ask the browser to keep the library (S).** Added 21 December 2026.
+  **Seen:** the storage isn't marked as persistent, so a browser short of disk space may delete it.
+  - **Done when:** the app asks for it when a book is added, and says so if the browser refuses.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** Adding a book asks the browser to keep the library when the
+    disk fills up. If it refuses, the backup menu says so and suggests a backup now and then.
+    - **Tests:** the question is asked, and the line shows only when the answer is no.
+
+### <a id="n10"></a>N10. Safe ground for database changes
+
+- N10. **Safe ground for database changes (S).** Added 21 December 2026. **Read:**
+  the database is still version 1, so no upgrade has ever run, and with StudyBuddy open in two
+  tabs a first one would wait forever. After N1.
+  - **Done when:** a test upgrades a version 1 library with nothing lost, and an older tab is told
+    to reload.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** The database is now version 2, upgraded one step at a time. The
+    new, empty part is for study time (N25). A tab left open during an update lets go of the library
+    and offers **Reload**; an update held up by an older tab says to close it.
+    - **Tests:** a version 1 library with a book, notes, homework and its file comes through
+      unchanged and opens; both messages.
+
+### <a id="n13"></a>N13. One bad image doesn't stop a whole folder
+
+- N13. **One bad image doesn't stop a whole folder (S).** Added 21 December 2026.
+  **Read:** a single unreadable page refuses the import, and so would the hidden `._` files that a
+  Mac leaves in copied folders.
+  - **Done when:** hidden files are skipped, and the other pages are added with a message naming
+    the ones that weren't.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** Hidden files are left out, and a page that can't be read is
+    skipped with a message naming it. The first good page is the cover.
+    - **Tests:** a folder with a `._` file, a false JPEG and half a PNG next to two good pages.
+
+### <a id="n14"></a>N14. Exported PNGs wrap notes like the screen does
+
+- N14. **Exported PNGs wrap notes like the screen does (S).** Added 21 December
+  2026. **Read:** on screen a long note wraps at the page's edge; in the PNG it is one line that
+  runs off the page.
+  - **Done when:** a long Japanese note looks the same in both.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** Notes in the PNG break their lines where the screen does,
+    Japanese rules included, and sit in the same place.
+    - **Tests:** long Japanese and English notes in all three positions, compared with the screen.
+      They found that a wrapped, centred note would have been about 170 pixels off.
+
+### <a id="n15"></a>N15. Contrast and screen reader names
+
+- N15. **Contrast and screen reader names (S).** Added 21 December 2026. **Read:**
+  the dimmest grey text is about 3.8:1 on the panels, under the usual 4.5:1, and often tiny. The
+  chosen tool, filter and layout are shown by colour alone.
+  - **Done when:** small text reaches 4.5:1, and a screen reader says which one is chosen.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** The dimmest grey is lighter and reaches 4.5:1 on every panel.
+    A screen reader now says which tool, width, size, filter, layout and page is chosen.
+    - **Tests:** the contrast of every text colour on every panel. Not tried with a real screen
+      reader.
+
+### <a id="n16"></a>N16. Lighter start
+
+- N16. **Lighter start (S).** Added 21 December 2026. **Seen in the build:**
+  Geovanna's five pictures are 3.1 MB, and the code is one 792 KB file that includes the PDF
+  reader even for the library.
+  - **Done when:** the pictures are under 0.5 MB together with no visible change at her largest
+    size, and the PDF code loads with the first book.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** Geovanna's pictures are WebP copies; the originals moved to
+    `art/geovanna/`. PDF.js loads with the first PDF.
+    - **The numbers:** pictures 474 KB, down from 3.1 MB. Starting script 358 KB, down from 792 KB.
+    - **Tests:** PDF.js isn't loaded by the library alone. The old and new picture were compared
+      side by side, larger than she is ever shown.
+
+### <a id="n17"></a>N17. README covers the whole app
+
+- N17. **README covers the whole app (S).** Added 21 December 2026. It leaves out
+  homework, Geovanna, the dictionary and the Renshuu key, and doesn't say that a backup holds no
+  book files.
+  - **Done when:** each has a short entry.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** The README covers homework, Geovanna, the dictionary and its key,
+    and says what a backup leaves out.
+
+### <a id="n19"></a>N19. The Renshuu key isn't kept as plain text
+
+- N19. **The Renshuu key isn't kept as plain text (S).** Added 21 December 2026, from
+  your answer: "Make sure it is safely stored".
+  - Keep it encrypted, with a browser key that scripts can use but never read out. A key saved
+    before this is moved over and its plain copy removed.
+  - **Done when:** the key is nowhere in `localStorage` or a backup, and lookups still work after
+    a reload.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** The key is encrypted with a second key that the browser makes and
+    never shows, in a database of its own. A key saved before is moved over by itself and its plain
+    copy removed.
+    - **Tests:** the key is in no storage and no backup, survives a reload and is sent with a
+      lookup (to a stand-in, never to Renshuu); an old key is moved; removing works.
+    - **Try by hand:** one lookup with your real key.
+    - What it doesn't stop: someone using your unlocked browser can still use StudyBuddy with it.
+
+### <a id="n20"></a>N20. Reset a book's progress
+
+- N20. **Reset a book's progress (S).** Added 21 December 2026, from your answer on
+  books counting as Done at the last page: "fine, but allow the user to reset the progress".
+  - **Done when:** a book can be set back to New from the library, after a confirmation, with its
+    notes, bookmarks and homework kept.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** A round arrow next to the bin sets a book back to page 1 and New,
+    after a confirmation. Notes, bookmarks and homework stay.
+    - **Tests:** both views, with nothing changed before confirming.
+
+### <a id="n21"></a>N21. Credits
+
+- N21. **Credits (S).** Added 21 December 2026, from your answer: "Geovanna is my OC,
+  the sprites were made with GPT".
+  - **Done when:** `CREDITS.md` lists Geovanna, the PDF.js files in `public/` and the packages,
+    with their licences.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** `CREDITS.md` lists Geovanna, the PDF.js files, the fonts, the
+    packages and Renshuu.
+
 ## C. Bigger improvements
 
 ## D. New features (last)

@@ -12,6 +12,7 @@ import {
   MoreVertical,
   PenTool,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
   Upload,
@@ -40,7 +41,7 @@ interface LibraryViewProps {
   tab: LibraryTab;
   onTabChange: (tab: LibraryTab) => void;
   renshuuConfigured: boolean;
-  onSaveRenshuuKey: (key: string) => void;
+  onSaveRenshuuKey: (key: string) => Promise<void>;
   loading: boolean;
   importing: boolean;
   importStatus?: string;
@@ -48,6 +49,9 @@ interface LibraryViewProps {
   onOpenPdf: (id: string) => void;
   onRenamePdf: (id: string, title: string) => void;
   onDeletePdf: (id: string) => void;
+  onResetProgress: (id: string) => void;
+  /** Whether the browser promised not to delete the library when it needs space. */
+  storageKept: boolean;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
 }
@@ -70,6 +74,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onOpenPdf,
   onRenamePdf,
   onDeletePdf,
+  onResetProgress,
+  storageKept,
   onExportBackup,
   onImportBackup,
 }) => {
@@ -78,7 +84,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [sort, setSort] = useState<LibrarySort>('recent');
   const [layout, setLayout] = useState<LibraryLayout>('grid');
   const [isDragging, setIsDragging] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<{ id: string; action: 'delete' | 'reset' } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const dragDepthRef = useRef(0);
@@ -297,6 +303,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     <p className="px-3 pt-1.5 pb-1 text-[11px] text-ink-subtle leading-snug">
                       Saves titles, progress, bookmarks, homework, and notes. Book files aren’t included, so keep your copies.
                     </p>
+                    {!storageKept && (
+                      <p role="note" className="px-3 pt-1.5 pb-1 text-[11px] text-ink-muted leading-snug">
+                        This browser hasn’t promised to keep your library if the disk fills up. Export a backup now and then.
+                      </p>
+                    )}
                   </div>
                 </>
               )}
@@ -449,6 +460,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search titles or filenames…"
+                    aria-label="Search titles or filenames"
                     className="w-full h-9 pl-9 pr-8 rounded-lg bg-paper border border-border-warm text-sm text-ink placeholder:text-ink-subtle outline-none focus:border-hanko/50 focus:ring-2 focus:ring-hanko/10 transition-all"
                   />
                   {search && (
@@ -476,6 +488,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       <button
                         key={key}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setFilter(key)}
                         className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
                           active
@@ -512,6 +525,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     onClick={() => setLayout('grid')}
                     title="Grid view"
                     aria-label="Grid view"
+                    aria-pressed={layout === 'grid'}
                     className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                       layout === 'grid' ? 'bg-desk/80 text-ink' : 'text-ink-subtle hover:text-ink'
                     }`}
@@ -523,6 +537,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     onClick={() => setLayout('list')}
                     title="List view"
                     aria-label="List view"
+                    aria-pressed={layout === 'list'}
                     className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                       layout === 'list' ? 'bg-desk/80 text-ink' : 'text-ink-subtle hover:text-ink'
                     }`}
@@ -559,7 +574,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   const hasStarted = status !== 'unstarted';
                   const noteCount = pdf.annotatedPages?.length ?? 0;
                   const bookmarkCount = pdf.bookmarks?.length ?? 0;
-                  const confirming = confirmDeleteId === pdf.id;
+                  const confirming = confirm?.id === pdf.id ? confirm.action : null;
 
                   return (
                     <article
@@ -677,27 +692,42 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setConfirmDeleteId(null);
-                                  onDeletePdf(pdf.id);
+                                  setConfirm(null);
+                                  (confirming === 'delete' ? onDeletePdf : onResetProgress)(pdf.id);
                                 }}
                                 className="px-1.5 py-0.5 rounded bg-hanko text-[#0a0a0a] text-[11px] font-semibold hover:bg-hanko-dark cursor-pointer"
                               >
-                                Delete
+                                {confirming === 'delete' ? 'Delete' : 'Reset progress'}
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setConfirmDeleteId(null)}
+                                onClick={() => setConfirm(null)}
                                 className="px-1.5 py-0.5 rounded bg-desk text-ink text-[11px] font-medium hover:bg-border-strong cursor-pointer"
                               >
                                 No
                               </button>
                             </div>
                           ) : (
+                            <div className="flex shrink-0 items-center">
+                            {hasStarted && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirm({ id: pdf.id, action: 'reset' });
+                                }}
+                                title="Reset progress to page 1"
+                                aria-label={`Reset progress of ${pdf.title}`}
+                                className="p-1 rounded-md text-ink-subtle hover:text-hanko hover:bg-hanko/8 opacity-0 group-hover/card:opacity-100 focus:opacity-100 transition-all shrink-0 cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setConfirmDeleteId(pdf.id);
+                                setConfirm({ id: pdf.id, action: 'delete' });
                               }}
                               title="Remove from library"
                               aria-label={`Remove ${pdf.title}`}
@@ -705,6 +735,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
+                            </div>
                           )}
                         </div>
                       </div>
@@ -721,7 +752,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   const hasStarted = status !== 'unstarted';
                   const noteCount = pdf.annotatedPages?.length ?? 0;
                   const bookmarkCount = pdf.bookmarks?.length ?? 0;
-                  const confirming = confirmDeleteId === pdf.id;
+                  const confirming = confirm?.id === pdf.id ? confirm.action : null;
 
                   return (
                     <div
@@ -805,31 +836,44 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                             <button
                               type="button"
                               onClick={() => {
-                                setConfirmDeleteId(null);
-                                onDeletePdf(pdf.id);
+                                setConfirm(null);
+                                (confirming === 'delete' ? onDeletePdf : onResetProgress)(pdf.id);
                               }}
                               className="px-2 py-1 rounded-md bg-hanko text-[#0a0a0a] text-xs font-semibold hover:bg-hanko-dark cursor-pointer"
                             >
-                              Delete
+                              {confirming === 'delete' ? 'Delete' : 'Reset progress'}
                             </button>
                             <button
                               type="button"
-                              onClick={() => setConfirmDeleteId(null)}
+                              onClick={() => setConfirm(null)}
                               className="px-2 py-1 rounded-md bg-desk text-ink text-xs font-medium hover:bg-border-strong cursor-pointer"
                             >
                               Cancel
                             </button>
                           </>
                         ) : (
+                          <>
+                          {hasStarted && (
+                            <button
+                              type="button"
+                              onClick={() => setConfirm({ id: pdf.id, action: 'reset' })}
+                              title="Reset progress to page 1"
+                              aria-label={`Reset progress of ${pdf.title}`}
+                              className="p-2 rounded-lg text-ink-subtle hover:text-hanko hover:bg-hanko/8 transition-colors cursor-pointer"
+                            >
+                              <RotateCcw className="w-4 h-4" />
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => setConfirmDeleteId(pdf.id)}
+                            onClick={() => setConfirm({ id: pdf.id, action: 'delete' })}
                             title="Remove from library"
                             aria-label={`Remove ${pdf.title}`}
                             className="p-2 rounded-lg text-ink-subtle hover:text-hanko hover:bg-hanko/8 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
+                          </>
                         )}
                       </div>
                     </div>

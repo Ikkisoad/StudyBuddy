@@ -1,8 +1,8 @@
-import blink from '../assets/geovanna/blink.png';
-import fistPump from '../assets/geovanna/fist-pump.png';
-import homeworkCheer from '../assets/geovanna/homework-cheer.png';
-import reading from '../assets/geovanna/reading.png';
-import stopwatch from '../assets/geovanna/stopwatch.png';
+import blink from '../assets/geovanna/blink.webp';
+import fistPump from '../assets/geovanna/fist-pump.webp';
+import homeworkCheer from '../assets/geovanna/homework-cheer.webp';
+import reading from '../assets/geovanna/reading.webp';
+import stopwatch from '../assets/geovanna/stopwatch.webp';
 
 export type GeovannaPose = 'idle' | 'reading' | 'away' | 'page' | 'list';
 

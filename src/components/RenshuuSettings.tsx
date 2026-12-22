@@ -3,7 +3,7 @@ import { ExternalLink, KeyRound } from 'lucide-react';
 
 interface RenshuuSettingsProps {
   configured: boolean;
-  onSaveKey: (key: string) => void;
+  onSaveKey: (key: string) => Promise<void>;
 }
 
 export function RenshuuSettings({ configured, onSaveKey }: RenshuuSettingsProps) {
@@ -11,11 +11,11 @@ export function RenshuuSettings({ configured, onSaveKey }: RenshuuSettingsProps)
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
 
-  const save = (key: string) => {
+  const save = async (key: string) => {
     setStatus('');
     setError('');
     try {
-      onSaveKey(key);
+      await onSaveKey(key);
       setDraft('');
       setStatus(key ? 'API key saved.' : 'API key removed.');
     } catch {
@@ -31,7 +31,7 @@ export function RenshuuSettings({ configured, onSaveKey }: RenshuuSettingsProps)
       setError('Enter the API key as shown in Renshuu, without spaces.');
       return;
     }
-    save(key);
+    void save(key);
   };
 
   return (
@@ -60,7 +60,7 @@ export function RenshuuSettings({ configured, onSaveKey }: RenshuuSettingsProps)
         />
         <p id="renshuu-key-help" className="mt-2.5 text-sm leading-relaxed text-ink-muted">
           In Renshuu, open <strong className="font-medium text-ink">Tools → Renshuu API</strong> and copy your read-only key.
-          StudyBuddy saves the key in this browser.
+          StudyBuddy keeps the key encrypted in this browser, sends it only to Renshuu, and leaves it out of backups.
         </p>
         <a
           href="https://www.renshuu.org/"
@@ -81,7 +81,7 @@ export function RenshuuSettings({ configured, onSaveKey }: RenshuuSettingsProps)
           {configured && (
             <button
               type="button"
-              onClick={() => save('')}
+              onClick={() => void save('')}
               className="h-9 rounded-lg border border-border-strong px-3.5 text-sm font-medium text-ink-muted hover:bg-washi hover:text-ink cursor-pointer"
             >
               Remove key

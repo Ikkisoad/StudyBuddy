@@ -10,7 +10,7 @@ test('hiding the tab saves the page you scrolled to', async (t) => {
   const page = await openApp(t);
   await page.addPdf(6);
   await page.openBook();
-  await page.click('Toggle reading mode');
+  await page.click('Switch to continuous scroll');
   await page.until(() => document.querySelectorAll('[data-page-number]').length === 6);
   const last = await page.run(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -27,7 +27,7 @@ test('continuous scroll of a long PDF stays small, and still tracks pages and in
   await page.addPdf(200);
   await page.openBook();
   await page.draw([[0.2, 0.3], [0.4, 0.3]]);
-  await page.click('Toggle reading mode');
+  await page.click('Switch to continuous scroll');
   await page.until(() => document.querySelectorAll('[data-page-number]').length === 200);
   await new Promise((resolve) => setTimeout(resolve, 300)); // The reader settles on its page first.
   let most = 0;

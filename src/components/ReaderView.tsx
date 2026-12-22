@@ -42,7 +42,6 @@ import {
   renderAnnotationsToCanvas,
 } from '../lib/ink';
 import { openImageDocument } from '../lib/imageDocument';
-import { loadPdfDocument } from '../lib/pdf';
 import { MAX_READER_ZOOM, MIN_READER_ZOOM, type ReaderZoom } from '../lib/readerZoom';
 import type { ReadingDocument } from '../lib/readingDocument';
 import { DictionarySidebar, type DictionaryLookup } from './DictionarySidebar';
@@ -331,7 +330,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           return;
         }
 
-        const doc = data instanceof ArrayBuffer ? await loadPdfDocument(data) : openImageDocument(data);
+        const doc = data instanceof ArrayBuffer
+          ? await import('../lib/pdf').then((pdf) => pdf.loadPdfDocument(data))
+          : openImageDocument(data);
         if (!active) {
           await doc.destroy?.();
           return;
@@ -791,12 +792,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   };
 
   // Export the current page with its annotations.
-  const exportCurrentPagePng = () => {
+  const exportCurrentPagePng = async () => {
     const srcCanvas = pageCanvasesRef.current.get(currentPage);
     if (!srcCanvas) {
       onNotify('Wait for the page to finish rendering before exporting.');
       return;
     }
+    await document.fonts.ready;
     const out = document.createElement('canvas');
     out.width = srcCanvas.width;
     out.height = srcCanvas.height;
@@ -814,7 +816,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       overlay.height = out.height;
       const octx = overlay.getContext('2d');
       if (octx) {
-        renderAnnotationsToCanvas(octx, anns, out.width, out.height, { includeText: true });
+        renderAnnotationsToCanvas(octx, anns, out.width, out.height, { textAtWidth: displayWidth });
         ctx.drawImage(overlay, 0, 0);
       }
     }
@@ -915,6 +917,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             type="button"
             onClick={handleBackClick}
             title="Back to Library"
+            aria-label="Back to Library"
             className="h-8 px-2.5 rounded-lg hover:bg-washi text-ink-muted hover:text-ink inline-flex items-center gap-1.5 text-sm font-medium transition-colors shrink-0 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -928,6 +931,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             onClick={() => setSidebarOpen((v) => !v)}
             title="Toggle pages sidebar"
             aria-label="Toggle pages sidebar"
+            aria-pressed={sidebarOpen}
             className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
               sidebarOpen
                 ? 'bg-desk/80 text-ink'
@@ -952,7 +956,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               saveState === 'idle' ? 'opacity-0' : 'opacity-100'
             }`}
           >
-            {saveState === 'saving' ? 'Saving…' : 'Saved'}
+            {saveState === 'idle' ? '' : saveState === 'saving' ? 'Saving…' : 'Saved'}
           </span>
         </div>
 
@@ -1083,7 +1087,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               setViewMode((m) => (m === 'single' ? 'continuous' : 'single'));
             }}
             title={viewMode === 'single' ? 'Switch to continuous scroll' : 'Switch to single page view'}
-            aria-label="Toggle reading mode"
+            aria-label={viewMode === 'single' ? 'Switch to continuous scroll' : 'Switch to single page view'}
             className="hidden sm:flex h-8 w-8 rounded-lg items-center justify-center text-ink-muted hover:text-ink hover:bg-washi transition-colors cursor-pointer shrink-0"
           >
             {viewMode === 'single' ? <Rows3 className="w-4 h-4" /> : <Square className="w-4 h-4" />}
@@ -1102,6 +1106,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             <button
               type="button"
               onClick={() => onZoomChange(zoom === 'fit-width' ? 'fit-page' : 'fit-width')}
+              aria-label={zoom === 'fit-width' ? 'Zoom: fit width' : zoom === 'fit-page' ? 'Zoom: fit page' : `Zoom: ${effectiveZoomPercent}%`}
               title={
                 zoom === 'fit-width'
                   ? 'Fit width (click for Fit page)'
@@ -1139,7 +1144,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
           <button
             type="button"
-            onClick={exportCurrentPagePng}
+            onClick={() => void exportCurrentPagePng()}
             title="Export this annotated page as PNG"
             aria-label="Export page as PNG"
             className="hidden sm:flex h-8 w-8 rounded-lg items-center justify-center text-ink-muted hover:text-ink hover:bg-washi transition-colors cursor-pointer shrink-0"
@@ -1167,8 +1172,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               <button
                 key={id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setTool(id)}
                 title={`${label} (${key})`}
+                aria-label={label}
+                aria-keyshortcuts={key}
                 className={`h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold transition-all cursor-pointer ${
                   active
                     ? 'bg-hanko text-[#0a0a0a] shadow-xs'
@@ -1195,6 +1203,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     <button
                       key={w.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => setPenWidth(w.value)}
                       title={`Pen size: ${w.label}`}
                       aria-label={`Pen size ${w.label}`}
@@ -1228,6 +1237,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     <button
                       key={w.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => setHighlighterWidth(w.value)}
                       title={`Highlighter width: ${w.label}`}
                       aria-label={`Highlighter width ${w.label}`}
@@ -1256,13 +1266,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               <div className="h-5 w-px bg-border-warm" />
               <div className="inline-flex items-center gap-0.5 bg-paper border border-border-warm rounded-lg p-0.5">
                 {[
-                  { label: 'S', size: 0.017 },
-                  { label: 'M', size: 0.022 },
-                  { label: 'L', size: 0.03 },
+                  { label: 'S', name: 'small', size: 0.017 },
+                  { label: 'M', name: 'medium', size: 0.022 },
+                  { label: 'L', name: 'large', size: 0.03 },
                 ].map((opt) => (
                   <button
                     key={opt.label}
                     type="button"
+                    aria-pressed={textFontSize === opt.size}
+                    aria-label={`Note size ${opt.name}`}
                     onClick={() => setTextFontSize(opt.size)}
                     className={`w-7 h-6 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                       textFontSize === opt.size

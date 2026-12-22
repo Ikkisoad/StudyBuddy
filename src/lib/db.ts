@@ -4,17 +4,43 @@ import { changeHomeworkPages, type HomeworkChange } from './homework';
 import type { ImagePage } from './imageDocument';
 
 const DB_NAME = 'studybuddy-japanese-pdf';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const STORE_PDFS = 'pdfs';
 const STORE_FILES = 'pdfFiles';
 const STORE_ANNOTATIONS = 'annotations';
+const STORE_STUDY_TIME = 'studyTime';
 
 type DocumentData = ArrayBuffer | ImagePage[];
 
 interface DocumentFileRecord {
   id: string;
   data: DocumentData;
+}
+
+/**
+ * One step per version, each run once and in order. Never change a step that has shipped: libraries
+ * have already been through it. Add a step, raise DB_VERSION, and test it on an older library.
+ */
+const UPGRADES: Array<(db: IDBDatabase) => void> = [
+  (db) => {
+    db.createObjectStore(STORE_PDFS, { keyPath: 'id' }).createIndex('lastOpenedAt', 'lastOpenedAt', { unique: false });
+    db.createObjectStore(STORE_FILES, { keyPath: 'id' });
+    db.createObjectStore(STORE_ANNOTATIONS, { keyPath: 'key' }).createIndex('pdfId', 'pdfId', { unique: false });
+  },
+  (db) => {
+    db.createObjectStore(STORE_STUDY_TIME, { keyPath: 'key' });
+  },
+];
+
+/** 'reload': another tab has a newer version. 'close-others': an older tab holds up the update. */
+export type LibraryNotice = 'reload' | 'close-others' | null;
+
+let notify: (notice: LibraryNotice) => void = () => {};
+
+export function watchLibraryNotices(listener: (notice: LibraryNotice) => void): () => void {
+  notify = listener;
+  return () => { notify = () => {}; };
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -25,24 +51,24 @@ function openDB(): Promise<IDBDatabase> {
   dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE_PDFS)) {
-        const pdfStore = db.createObjectStore(STORE_PDFS, { keyPath: 'id' });
-        pdfStore.createIndex('lastOpenedAt', 'lastOpenedAt', { unique: false });
-      }
-      if (!db.objectStoreNames.contains(STORE_FILES)) {
-        db.createObjectStore(STORE_FILES, { keyPath: 'id' });
-      }
-      if (!db.objectStoreNames.contains(STORE_ANNOTATIONS)) {
-        const annStore = db.createObjectStore(STORE_ANNOTATIONS, { keyPath: 'key' });
-        annStore.createIndex('pdfId', 'pdfId', { unique: false });
-      }
+    request.onupgradeneeded = ({ oldVersion }) => {
+      for (const upgrade of UPGRADES.slice(oldVersion)) upgrade(request.result);
     };
-
-    request.onsuccess = () => resolve(request.result);
+    request.onblocked = () => notify('close-others');
+    request.onsuccess = () => {
+      const db = request.result;
+      // Another tab wants to update the library: let go of it, or that tab waits forever.
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+        notify('reload');
+      };
+      notify(null);
+      resolve(db);
+    };
     request.onerror = () => {
       dbPromise = null;
+      if (request.error?.name === 'VersionError') notify('reload');
       reject(request.error ?? new Error('Failed to open IndexedDB'));
     };
   });

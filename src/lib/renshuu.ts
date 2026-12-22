@@ -1,5 +1,4 @@
 const API_BASE = 'https://api.renshuu.org/v1/';
-const API_KEY_STORAGE = 'studybuddy.renshuu.api-key';
 
 export interface DictionaryWord {
   spelling: string;
@@ -13,19 +12,6 @@ export interface DictionaryPage {
   page: number;
   totalPages: number;
   words: DictionaryWord[];
-}
-
-export function readRenshuuKey(): string {
-  try {
-    return window.localStorage.getItem(API_KEY_STORAGE) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-export function storeRenshuuKey(key: string): void {
-  if (key) window.localStorage.setItem(API_KEY_STORAGE, key);
-  else window.localStorage.removeItem(API_KEY_STORAGE);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

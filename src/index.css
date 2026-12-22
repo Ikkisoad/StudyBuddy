@@ -8,7 +8,8 @@
   --color-paper: #161616;
   --color-ink: #fafafa;
   --color-ink-muted: #a3a3a3;
-  --color-ink-subtle: #737373;
+  /* At least 4.5:1 on every dark surface. */
+  --color-ink-subtle: #8c8c8c;
   --color-border-warm: #262626;
   --color-border-strong: #404040;
   --color-hanko: #facc15;

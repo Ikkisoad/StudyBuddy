@@ -1,5 +1,6 @@
 // The pure rules: no browser needed.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { getProgressPercent, getStudyStatus } from '../src/lib/format.ts';
 import { changeHomeworkPages, parseHomeworkPages } from '../src/lib/homework.ts';
@@ -47,4 +48,20 @@ test('the eraser reaches a stroke, and only from close by', () => {
   const stroke = { type: 'stroke', width: 0.003, points: [{ x: 0.2, y: 0.5, p: 0.5 }, { x: 0.8, y: 0.5, p: 0.5 }] };
   assert.equal(hitTestStroke(stroke, 0.5, 0.505, 1.4), true);
   assert.equal(hitTestStroke(stroke, 0.5, 0.55, 1.4), false);
+});
+
+test('every text colour is readable on every dark surface', () => {
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+  const light = (name) => {
+    const hex = css.match(new RegExp(`--color-${name}: #(\\w{6});`))[1];
+    const [r, g, b] = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
+      .map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  for (const text of ['ink', 'ink-muted', 'ink-subtle', 'hanko']) {
+    for (const surface of ['washi', 'desk', 'paper']) {
+      const contrast = (light(text) + 0.05) / (light(surface) + 0.05);
+      assert.ok(contrast >= 4.5, `${text} on ${surface} is ${contrast.toFixed(2)}:1`);
+    }
+  }
 });

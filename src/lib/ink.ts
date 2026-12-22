@@ -147,9 +147,9 @@ export function renderAnnotationsToCanvas(
   annotations: Annotation[],
   width: number,
   height: number,
-  options?: { includeText?: boolean }
+  /** Also draws the notes, as they look on a page this many CSS pixels wide. */
+  options?: { textAtWidth: number }
 ): void {
-  const includeText = options?.includeText ?? false;
   ctx.clearRect(0, 0, width, height);
 
   // Draw highlighters first so pen ink stays crisp on top
@@ -163,42 +163,91 @@ export function renderAnnotationsToCanvas(
       drawStroke(ctx, ann, width, height);
     }
   }
-  if (includeText) {
+  if (options) {
     for (const ann of annotations) {
       if (ann.type === 'text') {
-        drawTextAnnotation(ctx, ann, width, height);
+        drawTextAnnotation(ctx, ann, width, height, options.textAtWidth);
       }
     }
   }
 }
 
+export const NOTE_LINE_HEIGHT = 1.38;
+/** Space around a note's text, in CSS pixels: Tailwind's px-1 py-0.5. */
+const NOTE_PADDING = { x: 4, y: 2 };
+
+/** Size and room of a note on a page shown `displayWidth` CSS pixels wide. */
+export function noteLayout(note: TextAnnotation, displayWidth: number, onAnswerSheet = false) {
+  const centered = note.anchor === 'center';
+  const room = centered
+    ? Math.max(152, 2 * Math.min(note.x, 1 - note.x) * displayWidth)
+    : (1 - note.x - 0.02) * displayWidth;
+  return {
+    fontSize: Math.max(11, note.fontSize * (onAnswerSheet ? Math.max(550, displayWidth) : displayWidth)),
+    room,
+    maxWidth: onAnswerSheet ? room : Math.max(140, room),
+  };
+}
+
+/** Breaks a note into the lines the browser shows, Japanese line-breaking rules included. */
+function wrapNote(text: string, font: string, maxWidth: number): { lines: string[]; width: number } {
+  const box = document.createElement('div');
+  box.style.cssText = `position:fixed;left:0;top:0;visibility:hidden;width:max-content;max-width:${maxWidth}px;white-space:pre-wrap;overflow-wrap:break-word;font:${font}`;
+  box.style.lineHeight = String(NOTE_LINE_HEIGHT);
+  const content = document.createTextNode(text);
+  box.append(content);
+  document.body.append(box);
+  const lines: string[] = [];
+  const range = document.createRange();
+  let lineBottom = -Infinity;
+  for (const { segment, index } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)) {
+    if (segment === '\n' || segment === '\r\n') {
+      if (lineBottom === Infinity || lines.length === 0) lines.push('');
+      lineBottom = Infinity;
+      continue;
+    }
+    range.setStart(content, index);
+    range.setEnd(content, index + segment.length);
+    const rect = range.getBoundingClientRect();
+    const middle = (rect.top + rect.bottom) / 2;
+    if (lineBottom === Infinity || lines.length === 0 || middle > lineBottom) lines.push('');
+    lines[lines.length - 1] += segment;
+    lineBottom = rect.bottom;
+  }
+  const { width } = box.getBoundingClientRect();
+  box.remove();
+  return { lines, width };
+}
+
+/** Draws a note as it looks on a page shown `displayWidth` CSS pixels wide. */
 export function drawTextAnnotation(
   ctx: CanvasRenderingContext2D,
   note: TextAnnotation,
   width: number,
-  height: number
+  height: number,
+  displayWidth: number,
 ): void {
   if (!note.text.trim()) return;
-  let px = note.x * width;
-  let py = note.y * height;
-  const fontSize = Math.max(10, note.fontSize * width);
-  const lineHeight = fontSize * 1.38;
+  const scale = width / displayWidth;
+  const { fontSize, maxWidth } = noteLayout(note, displayWidth);
+  const font = `500 ${fontSize}px "Inter", "Noto Sans JP", system-ui, -apple-system, BlinkMacSystemFont, sans-serif`;
+  const { lines, width: textWidth } = wrapNote(note.text, font, maxWidth - 2 * NOTE_PADDING.x);
+  const lineHeight = fontSize * NOTE_LINE_HEIGHT;
 
   ctx.save();
-  ctx.font = `500 ${fontSize}px "Inter", "Noto Sans JP", system-ui, sans-serif`;
+  ctx.scale(scale, scale);
+  ctx.font = font;
   ctx.fillStyle = note.color;
-  ctx.textBaseline = 'top';
+  ctx.textBaseline = 'alphabetic';
 
-  const lines = note.text.split('\n');
-  if (note.anchor === 'center') {
-    const blockWidth = lines.reduce((maxWidth, line) => Math.max(maxWidth, ctx.measureText(line).width), 0);
-    px -= blockWidth / 2;
-  }
-  if (note.anchor === 'center' || note.anchor === 'left-center') {
-    py -= lines.length * lineHeight / 2;
-  }
-  lines.forEach((line, idx) => {
-    ctx.fillText(line, px, py + idx * lineHeight);
+  let left = note.x * displayWidth;
+  let top = (note.y * height) / scale;
+  if (note.anchor === 'center') left -= textWidth / 2 + NOTE_PADDING.x;
+  if (note.anchor) top -= (lines.length * lineHeight) / 2 + NOTE_PADDING.y;
+  const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = ctx.measureText('');
+  const baseline = (lineHeight - ascent - descent) / 2 + ascent;
+  lines.forEach((line, index) => {
+    ctx.fillText(line, left + NOTE_PADDING.x, top + NOTE_PADDING.y + index * lineHeight + baseline);
   });
   ctx.restore();
 }
