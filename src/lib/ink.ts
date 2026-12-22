@@ -179,8 +179,8 @@ export function drawTextAnnotation(
   height: number
 ): void {
   if (!note.text.trim()) return;
-  const px = note.x * width;
-  const py = note.y * height;
+  let px = note.x * width;
+  let py = note.y * height;
   const fontSize = Math.max(10, note.fontSize * width);
   const lineHeight = fontSize * 1.38;
 
@@ -190,6 +190,13 @@ export function drawTextAnnotation(
   ctx.textBaseline = 'top';
 
   const lines = note.text.split('\n');
+  if (note.anchor === 'center') {
+    const blockWidth = lines.reduce((maxWidth, line) => Math.max(maxWidth, ctx.measureText(line).width), 0);
+    px -= blockWidth / 2;
+  }
+  if (note.anchor === 'center' || note.anchor === 'left-center') {
+    py -= lines.length * lineHeight / 2;
+  }
   lines.forEach((line, idx) => {
     ctx.fillText(line, px, py + idx * lineHeight);
   });

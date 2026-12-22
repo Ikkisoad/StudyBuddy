@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, us
 import {
   ArrowLeft,
   Bookmark,
+  BookOpen,
+  Check,
   ChevronLeft,
   ChevronRight,
   ClipboardPlus,
@@ -25,11 +27,10 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
-import type { Annotation, AnnotationPage, PdfMeta, ToolType, ViewMode, ZoomMode } from '../types';
+import type { Annotation, AnnotationPage, PdfMeta, ToolType, ViewMode } from '../types';
 import {
   getAllAnnotationsForPdf,
-  getPdfFile,
+  getDocumentFile,
   saveAnnotations,
   updatePdfMeta,
 } from '../lib/db';
@@ -40,7 +41,11 @@ import {
   PEN_WIDTHS,
   renderAnnotationsToCanvas,
 } from '../lib/ink';
-import { loadPdfDocument, type LoadedPdfHandle } from '../lib/pdf';
+import { openImageDocument } from '../lib/imageDocument';
+import { loadPdfDocument } from '../lib/pdf';
+import { MAX_READER_ZOOM, MIN_READER_ZOOM, type ReaderZoom } from '../lib/readerZoom';
+import type { ReadingDocument } from '../lib/readingDocument';
+import { DictionarySidebar, type DictionaryLookup } from './DictionarySidebar';
 import { EditableTitle } from './EditableTitle';
 import { PdfPageSurface } from './PdfPageSurface';
 import { ReaderSidebar } from './ReaderSidebar';
@@ -55,9 +60,14 @@ export interface ReaderNavigation {
 
 interface ReaderViewProps {
   pdf: PdfMeta;
+  zoom: ReaderZoom;
+  onZoomChange: (zoom: ReaderZoom) => void;
+  renshuuKey: string;
+  onOpenRenshuuSettings: () => void;
   homeworkPageRequest?: HomeworkPageRequest;
   navigationRef: React.Ref<ReaderNavigation>;
   onSaveHomeworkPage: (pdfId: string, page: number) => void;
+  onCompleteHomeworkPage: (pdfId: string, page: number) => Promise<boolean>;
   onOpenHomework: () => void;
   onBack: () => void;
   onMetaUpdated: (updated: PdfMeta) => void;
@@ -130,15 +140,21 @@ function ToolColorPicker({ label, color, onChange }: ToolColorPickerProps) {
 
 export const ReaderView: React.FC<ReaderViewProps> = ({
   pdf,
+  zoom,
+  onZoomChange,
+  renshuuKey,
+  onOpenRenshuuSettings,
   homeworkPageRequest,
   navigationRef,
   onSaveHomeworkPage,
+  onCompleteHomeworkPage,
   onOpenHomework,
   onBack,
   onMetaUpdated,
   onNotify,
 }) => {
-  const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
+  const [pageDocument, setPageDocument] = useState<ReadingDocument | null>(null);
+  const isImageFolder = pdf.sourceType === 'images';
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -146,6 +162,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const handledHomeworkRequest = useRef(homeworkPageRequest);
   const initialPage = Math.max(1, Math.min(initialPageRef.current, pdf.pageCount || 1));
   const [currentPage, setCurrentPage] = useState(initialPage);
+  const [completingHomework, setCompletingHomework] = useState(false);
   const [pageInput, setPageInput] = useState(String(initialPage));
   const [pageAspects, setPageAspects] = useState<number[]>([]);
   const [naturalPageWidth, setNaturalPageWidth] = useState<number>(612);
@@ -166,12 +183,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   // View state
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [dictionarySource, setDictionarySource] = useState<'toolbar' | 'note' | null>(null);
+  const dictionaryOpen = dictionarySource !== null;
+  const dictionaryButtonRef = useRef<HTMLButtonElement>(null);
+  const dictionaryLookupRef = useRef<DictionaryLookup>(null);
   const [answersOpen, setAnswersOpen] = useState(false);
   const [answersActive, setAnswersActive] = useState(false);
   const [answerWidth, setAnswerWidth] = useState(360);
   const [viewMode, setViewMode] = useState<ViewMode>('single');
-  const [zoomMode, setZoomMode] = useState<ZoomMode>('fit-width');
-  const [customZoom, setCustomZoom] = useState<number>(1.0);
   const [viewportSize, setViewportSize] = useState({ width: 900, height: 700 });
   const [confirmClearPage, setConfirmClearPage] = useState(false);
   const [spacePanning, setSpacePanning] = useState(false);
@@ -265,10 +284,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     [onMetaUpdated, pdf.id]
   );
 
-  // Load PDF document & saved annotations
+  // Load pages and saved annotations.
   useEffect(() => {
     let active = true;
-    let loadedHandle: LoadedPdfHandle | null = null;
+    let loadedDocument: ReadingDocument | null = null;
 
     setLoading(true);
     setLoadError(null);
@@ -276,44 +295,37 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
     (async () => {
       try {
-        const [buffer, savedAnnotations] = await Promise.all([
-          getPdfFile(pdf.id),
+        const [data, savedAnnotations] = await Promise.all([
+          getDocumentFile(pdf.id),
           getAllAnnotationsForPdf(pdf.id),
         ]);
         if (!active) return;
 
-        if (!buffer) {
-          setLoadError('PDF file data could not be found in local storage.');
+        if (!data) {
+          setLoadError('This book could not be found in local storage.');
           setLoading(false);
           return;
         }
 
-        const handle = await loadPdfDocument(buffer);
-        const doc = handle.doc;
+        const doc = data instanceof ArrayBuffer ? await loadPdfDocument(data) : openImageDocument(data);
         if (!active) {
-          await handle.destroy();
+          await doc.destroy?.();
           return;
         }
-        loadedHandle = handle;
+        loadedDocument = doc;
 
         const firstPage = await doc.getPage(1);
-        const vp1 = firstPage.getViewport({ scale: 1 });
-        const defaultAspect = vp1.height / Math.max(1, vp1.width);
-        setNaturalPageWidth(vp1.width);
+        if (!active) return;
 
-        // Initialize all pages with page 1's aspect ratio immediately so large textbooks
-        // (200–400 pages) open instantaneously; individual pages refine lazily when rendered.
-        const aspects = new Array<number>(doc.numPages).fill(defaultAspect);
+        const defaultAspect = firstPage.height / Math.max(1, firstPage.width);
+        // PDF page sizes refine lazily. Image page sizes were recorded at import.
+        const aspects = doc.pageAspects ?? new Array<number>(doc.numPages).fill(defaultAspect);
 
-        if (!active) {
-          await handle.destroy();
-          return;
-        }
-
+        setNaturalPageWidth(firstPage.width);
         setPageAspects(aspects);
         annotationsRef.current = savedAnnotations;
         setAnnotationsByPage(savedAnnotations);
-        setPdfDoc(doc);
+        setPageDocument(doc);
         const startPage = Math.max(1, Math.min(initialPageRef.current, doc.numPages));
         setCurrentPage(startPage);
         setPageInput(String(startPage));
@@ -336,9 +348,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           onMetaUpdated(updated);
         }
       } catch (err) {
-        console.error('Failed to open PDF', err);
+        console.error('Failed to open book', err);
         if (active) {
-          setLoadError('Unable to open this PDF. It may be corrupted or password-protected.');
+          setLoadError(isImageFolder
+            ? 'Unable to open this image folder.'
+            : 'Unable to open this PDF. It may be corrupted or password-protected.');
           setLoading(false);
         }
       }
@@ -350,9 +364,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       if (metaSaveTimerRef.current) {
         window.clearTimeout(metaSaveTimerRef.current);
       }
-      if (loadedHandle) {
-        void loadedHandle.destroy();
-      }
+      void loadedDocument?.destroy?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pdf.id]);
@@ -392,11 +404,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     if (answerScrollRef.current) answerScrollRef.current.scrollTop = 0;
   }, [currentPage]);
 
-  const pageCount = pdfDoc?.numPages ?? pdf.pageCount;
+  const pageCount = pageDocument?.numPages ?? pdf.pageCount;
   const currentAspect = pageAspects[currentPage - 1] ?? 1.414;
   const answerPage: AnnotationPage = `answer:${currentPage}`;
   const activeAnnotationPage = answersOpen && answersActive ? answerPage : currentPage;
-  const activeAnnotationLabel = answersOpen && answersActive ? 'answer sheet' : 'PDF page';
+  const activeAnnotationLabel = answersOpen && answersActive ? 'answer sheet' : 'page';
   const annotatedPages = useMemo(() => {
     const pages = Array.from(annotationsByPage.keys(), (page) =>
       typeof page === 'number' ? page : Number(page.slice('answer:'.length))
@@ -411,17 +423,17 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     const availW = Math.max(260, viewportSize.width - padX);
     const availH = Math.max(300, viewportSize.height - padY);
 
-    if (zoomMode === 'fit-width') {
+    if (zoom === 'fit-width') {
       return Math.min(availW, 1180);
     }
-    if (zoomMode === 'fit-page') {
+    if (zoom === 'fit-page') {
       const fitWByHeight = availH / currentAspect;
       return Math.max(240, Math.min(availW, fitWByHeight));
     }
     // Custom zoom relative to a comfortable base width (~820px or natural page width scaled nicely)
     const baseWidth = Math.min(Math.max(naturalPageWidth * 1.25, 680), 920);
-    return Math.round(Math.max(280, Math.min(2400, baseWidth * customZoom)));
-  }, [viewportSize.width, viewportSize.height, zoomMode, customZoom, currentAspect, naturalPageWidth]);
+    return Math.round(Math.max(280, Math.min(2400, baseWidth * zoom)));
+  }, [viewportSize.width, viewportSize.height, zoom, currentAspect, naturalPageWidth]);
 
   const effectiveZoomPercent = useMemo(() => {
     const baseWidth = Math.min(Math.max(naturalPageWidth * 1.25, 680), 920);
@@ -467,14 +479,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   );
 
   useEffect(() => {
-    if (loading || !pdfDoc || !homeworkPageRequest || handledHomeworkRequest.current === homeworkPageRequest) return;
+    if (loading || !pageDocument || !homeworkPageRequest || handledHomeworkRequest.current === homeworkPageRequest) return;
     handledHomeworkRequest.current = homeworkPageRequest;
     goToPage(homeworkPageRequest.page);
-  }, [goToPage, homeworkPageRequest, loading, pdfDoc]);
+  }, [goToPage, homeworkPageRequest, loading, pageDocument]);
 
   // Scroll to lastPage when switching to Continuous mode or on initial load
   useEffect(() => {
-    if (loading || !pdfDoc || viewMode !== 'continuous') return;
+    if (loading || !pageDocument || viewMode !== 'continuous') return;
     if (didInitialScrollRef.current) return;
     didInitialScrollRef.current = true;
     window.requestAnimationFrame(() => {
@@ -489,7 +501,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         }, 120);
       }
     });
-  }, [loading, pdfDoc, viewMode, currentPage]);
+  }, [loading, pageDocument, viewMode, currentPage]);
 
   // Track visible page in continuous scroll mode
   const handleDeskScroll = useCallback(() => {
@@ -603,7 +615,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
   };
 
-  // Rename PDF directly from Reader toolbar
+  // Rename the book from the reader toolbar.
   const handleRename = async (nextTitle: string) => {
     const updated = await updatePdfMeta(pdf.id, { title: nextTitle });
     if (updated) {
@@ -617,11 +629,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     (delta: number) => {
       const baseWidth = Math.min(Math.max(naturalPageWidth * 1.25, 680), 920);
       const currentFactor = displayWidth / baseWidth;
-      const nextFactor = Math.max(0.4, Math.min(2.6, Math.round((currentFactor + delta) * 20) / 20));
-      setCustomZoom(nextFactor);
-      setZoomMode('custom');
+      const nextFactor = Math.max(
+        MIN_READER_ZOOM,
+        Math.min(MAX_READER_ZOOM, Math.round((currentFactor + delta) * 20) / 20),
+      );
+      onZoomChange(nextFactor);
     },
-    [displayWidth, naturalPageWidth]
+    [displayWidth, naturalPageWidth, onZoomChange]
   );
 
   // Ctrl + Wheel zoom
@@ -754,7 +768,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     panStateRef.current = null;
   };
 
-  // Export current page (PDF + scribbles + text notes) as PNG
+  // Export the current page with its annotations.
   const exportCurrentPagePng = () => {
     const srcCanvas = pageCanvasesRef.current.get(currentPage);
     if (!srcCanvas) {
@@ -810,9 +824,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const prepareToLeave = useCallback(async () => {
     await flushSaves();
     if (pendingSavesRef.current.size > 0) return false;
-    if (pdfDoc) persistCurrentPage(currentPage, true);
+    if (pageDocument) persistCurrentPage(currentPage, true);
     return true;
-  }, [currentPage, flushSaves, pdfDoc, persistCurrentPage]);
+  }, [currentPage, flushSaves, pageDocument, persistCurrentPage]);
 
   useImperativeHandle(navigationRef, () => ({ prepareToLeave }), [prepareToLeave]);
 
@@ -820,11 +834,26 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     if (await prepareToLeave()) onBack();
   };
 
-  const isCurrentHomework = pdf.homeworkPages?.some((item) => item.page === currentPage) ?? false;
+  const currentHomework = pdf.homeworkPages?.find((item) => item.page === currentPage);
+  const completeCurrentHomeworkPage = async () => {
+    setCompletingHomework(true);
+    try {
+      const saved = await onCompleteHomeworkPage(pdf.id, currentPage);
+      onNotify(saved ? `Page ${currentPage} marked complete.` : 'Could not mark the page complete. Try again.');
+    } finally {
+      setCompletingHomework(false);
+    }
+  };
+
   const currentAnnotationsCount = (annotationsByPage.get(activeAnnotationPage) ?? []).length;
+  const lookUpNoteWord = (word: string) => {
+    setDictionarySource('note');
+    dictionaryLookupRef.current?.lookUp(word);
+  };
   const surfaceTools = {
     annotationsVisible, tool, penColor, penWidth, highlighterColor, highlighterWidth,
     textColor, textFontSize, spacePanning, onAnnotationsChange: handleAnnotationsChange,
+    onLookupWord: lookUpNoteWord,
   };
 
   const toggleAnswers = () => {
@@ -836,6 +865,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setAnswersOpen(false);
     setAnswersActive(false);
     answersButtonRef.current?.focus();
+  };
+
+  const closeDictionary = () => {
+    setDictionarySource(null);
+    if (dictionarySource === 'toolbar' || document.activeElement?.closest('#reader-dictionary')) {
+      dictionaryButtonRef.current?.focus();
+    }
   };
 
   const commitPageInput = () => {
@@ -850,7 +886,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   return (
     <div className="h-screen flex flex-col bg-desk overflow-hidden">
       {/* Top Reader Header */}
-      <header className="h-14 shrink-0 bg-paper border-b border-border-warm px-3 sm:px-4 flex items-center justify-between gap-2 z-30">
+      <header className="min-h-14 shrink-0 bg-paper border-b border-border-warm px-3 sm:px-4 lg:h-14 flex items-center justify-between gap-2 max-lg:flex-wrap max-lg:py-2 z-30">
         {/* Left: Back + Sidebar + Editable Title */}
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
@@ -885,7 +921,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               onSave={handleRename}
               alwaysShowEdit
               className="text-sm font-semibold text-ink"
-              ariaLabel="Edit PDF title"
+              ariaLabel="Edit book title"
             />
           </div>
 
@@ -947,24 +983,52 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         </div>
 
         {/* Right: Bookmark, View mode, Zoom, Export */}
-        <div className="flex items-center justify-end gap-1.5 flex-1 min-w-0">
+        <div className="flex items-center justify-end gap-1.5 flex-1 max-lg:basis-full lg:min-w-max">
+          <button
+            ref={dictionaryButtonRef}
+            type="button"
+            onClick={() => setDictionarySource((source) => source ? null : 'toolbar')}
+            title={dictionaryOpen ? 'Hide dictionary' : 'Open dictionary'}
+            aria-label="Dictionary"
+            aria-expanded={dictionaryOpen}
+            aria-controls="reader-dictionary"
+            className={`h-8 px-2 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
+              dictionaryOpen ? 'bg-hanko text-washi' : 'text-ink-muted hover:text-ink hover:bg-washi'
+            }`}
+          >
+            <BookOpen className="size-4" aria-hidden="true" />
+            <span className="hidden 2xl:inline">Dictionary</span>
+          </button>
           <button
             type="button"
-            disabled={!pdfDoc}
-            onClick={() => isCurrentHomework ? onOpenHomework() : onSaveHomeworkPage(pdf.id, currentPage)}
-            title={isCurrentHomework ? 'Page saved · Open homework' : 'Save this page to homework'}
-            aria-label={isCurrentHomework ? 'Open homework' : 'Save page to homework'}
+            disabled={!pageDocument}
+            onClick={() => currentHomework ? onOpenHomework() : onSaveHomeworkPage(pdf.id, currentPage)}
+            title={currentHomework ? 'Page saved · Open homework' : 'Save this page to homework'}
+            aria-label={currentHomework ? 'Open homework' : 'Save page to homework'}
             className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-colors disabled:opacity-35 ${
-              isCurrentHomework ? 'bg-hanko/15 text-hanko' : 'text-ink-muted hover:bg-washi hover:text-ink'
+              currentHomework ? 'bg-hanko/15 text-hanko' : 'text-ink-muted hover:bg-washi hover:text-ink'
             }`}
           >
             <ClipboardPlus className="w-4 h-4" />
           </button>
+          {currentHomework && !currentHomework.done && (
+            <button
+              type="button"
+              disabled={!pageDocument || completingHomework}
+              onClick={() => void completeCurrentHomeworkPage()}
+              title="Mark this homework page complete"
+              aria-label="Complete homework page"
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-hanko px-2 text-xs font-semibold text-washi transition-colors hover:bg-hanko-dark disabled:cursor-default disabled:opacity-50"
+            >
+              <Check className="size-4" aria-hidden="true" />
+              Complete
+            </button>
+          )}
           <button
             ref={answersButtonRef}
             type="button"
             onClick={toggleAnswers}
-            disabled={!pdfDoc}
+            disabled={!pageDocument}
             title={answersOpen ? 'Hide answer sheet' : 'Open answer sheet'}
             aria-label="Answer sheet"
             aria-expanded={answersOpen}
@@ -1015,19 +1079,17 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() =>
-                setZoomMode((z) => (z === 'fit-width' ? 'fit-page' : 'fit-width'))
-              }
+              onClick={() => onZoomChange(zoom === 'fit-width' ? 'fit-page' : 'fit-width')}
               title={
-                zoomMode === 'fit-width'
+                zoom === 'fit-width'
                   ? 'Fit width (click for Fit page)'
                   : 'Click to toggle Fit width / Fit page'
               }
               className="h-7 px-2 rounded-md text-[11px] font-semibold text-ink tabular-nums hover:bg-paper transition-colors cursor-pointer min-w-[46px]"
             >
-              {zoomMode === 'fit-width'
+              {zoom === 'fit-width'
                 ? 'Fit'
-                : zoomMode === 'fit-page'
+                : zoom === 'fit-page'
                   ? 'Page'
                   : `${effectiveZoomPercent}%`}
             </button>
@@ -1040,10 +1102,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
-            {zoomMode === 'custom' && (
+            {typeof zoom === 'number' && (
               <button
                 type="button"
-                onClick={() => setZoomMode('fit-width')}
+                onClick={() => onZoomChange('fit-width')}
                 title="Reset to Fit Width"
                 aria-label="Fit width"
                 className="h-7 w-7 rounded-md flex items-center justify-center text-ink-muted hover:text-ink hover:bg-paper transition-colors cursor-pointer"
@@ -1204,7 +1266,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
           {tool === 'select' && (
             <span className="text-xs text-ink-muted px-1">
-              Select text to copy kanji & phrases · Press <kbd className="px-1 py-0.5 rounded bg-paper border border-border-warm text-[10px]">P</kbd> to draw
+              {isImageFolder ? 'Select text in your notes' : 'Select text to copy kanji & phrases'} · Press <kbd className="px-1 py-0.5 rounded bg-paper border border-border-warm text-[10px]">P</kbd> to draw
             </span>
           )}
         </div>
@@ -1282,12 +1344,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       </div>
 
       {/* Main Reader Area */}
-      <div className={`flex-1 grid grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[auto_minmax(0,1fr)_auto] min-h-0 overflow-hidden ${
+      <div className={`relative flex-1 grid grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] min-h-0 overflow-hidden ${
         answersOpen ? 'grid-rows-[minmax(0,1fr)_54%] lg:grid-rows-[minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'
       }`}>
-        {sidebarOpen && pdfDoc && (
+        {sidebarOpen && pageDocument && (
           <ReaderSidebar
-            pdfDoc={pdfDoc}
+            pageDocument={pageDocument}
             pageCount={pageCount}
             currentPage={currentPage}
             bookmarks={bookmarks}
@@ -1324,12 +1386,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 Back to Library
               </button>
             </div>
-          ) : pdfDoc ? (
+          ) : pageDocument ? (
             viewMode === 'single' ? (
               <div className="flex flex-col items-center gap-4 pb-8 my-auto">
                 <PdfPageSurface
                   key={currentPage}
-                  pdfDoc={pdfDoc}
+                  pageDocument={pageDocument}
                   pageNumber={currentPage}
                   displayWidth={displayWidth}
                   aspectRatio={currentAspect}
@@ -1369,13 +1431,24 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 {Array.from({ length: pageCount }, (_, i) => i + 1).map((pageNum) => {
                   const inWindow =
                     pageNum >= renderedRange.start && pageNum <= renderedRange.end;
+                  const aspect = pageAspects[pageNum - 1] ?? currentAspect;
+                  if (isImageFolder && !inWindow) {
+                    return (
+                      <div
+                        key={pageNum}
+                        data-page-number={pageNum}
+                        className="bg-white paper-shadow rounded-[3px] shrink-0"
+                        style={{ width: displayWidth, height: Math.max(1, Math.round(displayWidth * aspect)) }}
+                      />
+                    );
+                  }
                   return (
                     <PdfPageSurface
                       key={pageNum}
-                      pdfDoc={pdfDoc}
+                      pageDocument={pageDocument}
                       pageNumber={pageNum}
                       displayWidth={displayWidth}
-                      aspectRatio={pageAspects[pageNum - 1] ?? currentAspect}
+                      aspectRatio={aspect}
                       shouldRender={inWindow}
                       annotations={annotationsByPage.get(pageNum) ?? EMPTY_ANNOTATIONS}
                       {...surfaceTools}
@@ -1395,7 +1468,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           ) : null}
         </div>
 
-        {answersOpen && pdfDoc && (
+        {answersOpen && pageDocument && (
           <aside
             id="reader-answers"
             aria-labelledby="reader-answers-heading"
@@ -1429,6 +1502,20 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
           </aside>
         )}
+
+        <DictionarySidebar
+          ref={dictionaryLookupRef}
+          apiKey={renshuuKey}
+          open={dictionaryOpen}
+          focusOnOpen={dictionarySource === 'toolbar'}
+          onClose={closeDictionary}
+          onConfigure={onOpenRenshuuSettings}
+          className={`absolute inset-y-0 right-0 z-50 min-h-0 w-[min(100%,22rem)] shadow-xl ${
+            answersOpen
+              ? '2xl:static 2xl:col-start-4 2xl:row-start-1 2xl:w-80 2xl:shadow-none'
+              : 'lg:static lg:col-start-3 lg:row-start-1 lg:w-80 lg:shadow-none'
+          }`}
+        />
       </div>
     </div>
   );

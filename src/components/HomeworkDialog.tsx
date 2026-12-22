@@ -112,7 +112,7 @@ export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovan
         {selectedPdf ? (
           <form onSubmit={(event) => void addPages(event)} className="grid gap-3 rounded-xl border border-border-warm bg-desk p-3">
             <label className="grid min-w-0 gap-1 text-xs font-medium text-ink-muted">
-              PDF
+              Book
               <select
                 value={selectedPdf.id}
                 onChange={(event) => { setSelectedId(event.target.value); setError(''); }}
@@ -141,12 +141,12 @@ export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovan
             </div>
           </form>
         ) : (
-          <p className="text-sm text-ink-muted">Import a PDF into your library to add homework pages.</p>
+          <p className="text-sm text-ink-muted">Add a book to your library to assign homework pages.</p>
         )}
 
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
         {groups.length === 0 && selectedPdf && (
-          <p className="text-sm text-ink-muted">Add pages here or save the current page from the PDF reader.</p>
+          <p className="text-sm text-ink-muted">Add pages here or save the current page from the reader.</p>
         )}
         {groups.map((pdf) => (
           <section key={pdf.id} aria-label={pdf.title} className="min-w-0 overflow-hidden rounded-xl border border-border-warm">

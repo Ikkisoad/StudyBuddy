@@ -2,7 +2,6 @@ export type ToolType = 'select' | 'pen' | 'highlighter' | 'text' | 'eraser';
 
 export type ViewMode = 'single' | 'continuous';
 
-export type ZoomMode = 'custom' | 'fit-width' | 'fit-page';
 
 export type LibraryFilter = 'all' | 'reading' | 'completed' | 'unstarted';
 
@@ -69,9 +68,11 @@ export interface StrokeAnnotation {
 export interface TextAnnotation {
   id: string;
   type: 'text';
-  /** Normalized top-left X coordinate [0..1] */
+  /** Notes without an anchor use their top-left corner. */
+  anchor?: 'center' | 'left-center';
+  /** Normalized X coordinate of the anchor [0..1] */
   x: number;
-  /** Normalized top-left Y coordinate [0..1] */
+  /** Normalized Y coordinate of the anchor [0..1] */
   y: number;
   text: string;
   color: string;
@@ -83,7 +84,7 @@ export interface TextAnnotation {
 
 export type Annotation = StrokeAnnotation | TextAnnotation;
 
-/** PDF pages are numbered from 1. An answer sheet uses the matching page number with a prefix. */
+/** Pages are numbered from 1. An answer sheet uses the matching page number with a prefix. */
 export type AnnotationPage = number | `answer:${number}`;
 
 export interface PageAnnotationsRecord {

@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bookmark, PenTool } from 'lucide-react';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { renderPageThumbnail } from '../lib/pdf';
+import { renderPageThumbnail, type ReadingDocument } from '../lib/readingDocument';
 
 interface ReaderSidebarProps {
-  pdfDoc: PDFDocumentProxy;
+  pageDocument: ReadingDocument;
   pageCount: number;
   currentPage: number;
   bookmarks: number[];
@@ -13,7 +12,7 @@ interface ReaderSidebarProps {
 }
 
 const ThumbnailItem: React.FC<{
-  pdfDoc: PDFDocumentProxy;
+  pageDocument: ReadingDocument;
   pageNumber: number;
   isCurrent: boolean;
   isBookmarked: boolean;
@@ -22,7 +21,7 @@ const ThumbnailItem: React.FC<{
   onCache: (pageNumber: number, url: string) => void;
   onClick: () => void;
 }> = ({
-  pdfDoc,
+  pageDocument,
   pageNumber,
   isCurrent,
   isBookmarked,
@@ -54,7 +53,7 @@ const ThumbnailItem: React.FC<{
   useEffect(() => {
     if (!visible || url) return;
     let cancelled = false;
-    renderPageThumbnail(pdfDoc, pageNumber, 180).then((dataUrl) => {
+    renderPageThumbnail(pageDocument, pageNumber, 180).then((dataUrl) => {
       if (!cancelled && dataUrl) {
         setUrl(dataUrl);
         onCache(pageNumber, dataUrl);
@@ -63,7 +62,7 @@ const ThumbnailItem: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [visible, url, pdfDoc, pageNumber, onCache]);
+  }, [visible, url, pageDocument, pageNumber, onCache]);
 
   useEffect(() => {
     if (isCurrent && ref.current) {
@@ -126,7 +125,7 @@ const ThumbnailItem: React.FC<{
 };
 
 export const ReaderSidebar: React.FC<ReaderSidebarProps> = ({
-  pdfDoc,
+  pageDocument,
   pageCount,
   currentPage,
   bookmarks,
@@ -175,7 +174,7 @@ export const ReaderSidebar: React.FC<ReaderSidebarProps> = ({
             {Array.from({ length: pageCount }, (_, i) => i + 1).map((pageNum) => (
               <ThumbnailItem
                 key={pageNum}
-                pdfDoc={pdfDoc}
+                pageDocument={pageDocument}
                 pageNumber={pageNum}
                 isCurrent={pageNum === currentPage}
                 isBookmarked={bookmarkSet.has(pageNum)}

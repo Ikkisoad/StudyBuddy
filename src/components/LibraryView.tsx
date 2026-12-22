@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Download,
   FileText,
+  FolderPlus,
   LayoutGrid,
   List,
   MoreVertical,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LibraryFilter, LibraryLayout, LibrarySort, PdfMeta } from '../types';
+import { droppedImports, folderImport, pdfImports, type DocumentImport } from '../lib/documentImport';
 import {
   formatFileSize,
   formatRelativeTime,
@@ -24,13 +26,25 @@ import {
   getStudyStatus,
 } from '../lib/format';
 import { EditableTitle } from './EditableTitle';
+import { RenshuuSettings } from './RenshuuSettings';
+
+const LIBRARY_TABS = [
+  { id: 'library', label: 'Library' },
+  { id: 'renshuu', label: 'Renshuu' },
+] as const;
+
+export type LibraryTab = (typeof LIBRARY_TABS)[number]['id'];
 
 interface LibraryViewProps {
   pdfs: PdfMeta[];
+  tab: LibraryTab;
+  onTabChange: (tab: LibraryTab) => void;
+  renshuuConfigured: boolean;
+  onSaveRenshuuKey: (key: string) => void;
   loading: boolean;
   importing: boolean;
   importStatus?: string;
-  onImportFiles: (files: FileList | File[]) => void;
+  onImport: (items: DocumentImport[]) => void;
   onOpenPdf: (id: string) => void;
   onRenamePdf: (id: string, title: string) => void;
   onDeletePdf: (id: string) => void;
@@ -40,10 +54,14 @@ interface LibraryViewProps {
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
   pdfs,
+  tab,
+  onTabChange,
+  renshuuConfigured,
+  onSaveRenshuuKey,
   loading,
   importing,
   importStatus,
-  onImportFiles,
+  onImport,
   onOpenPdf,
   onRenamePdf,
   onDeletePdf,
@@ -60,6 +78,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   const dragDepthRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
 
   const stats = useMemo(() => {
@@ -135,12 +154,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     e.preventDefault();
     dragDepthRef.current = 0;
     setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      onImportFiles(e.dataTransfer.files);
-    }
+    if (!importing && e.dataTransfer.files.length > 0) onImport(droppedImports(e.dataTransfer));
   };
 
   const triggerUpload = () => fileInputRef.current?.click();
+  const triggerFolderUpload = () => folderInputRef.current?.click();
 
   return (
     <div
@@ -159,7 +177,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         className="hidden"
         onChange={(e) => {
           if (e.target.files && e.target.files.length > 0) {
-            onImportFiles(e.target.files);
+            onImport(pdfImports(e.target.files));
+            e.target.value = '';
+          }
+        }}
+      />
+      <input
+        ref={folderInputRef}
+        type="file"
+        webkitdirectory=""
+        className="hidden"
+        aria-label="Choose an image folder"
+        onChange={(e) => {
+          if (e.target.files?.length) {
+            onImport(folderImport(e.target.files));
             e.target.value = '';
           }
         }}
@@ -185,10 +216,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <div className="w-14 h-14 mx-auto mb-4 rounded-xl bg-hanko/10 text-hanko flex items-center justify-center">
               <Upload className="w-7 h-7" />
             </div>
-            <h2 className="text-xl font-semibold text-ink mb-1.5">Drop PDFs to add</h2>
-            <p className="text-sm text-ink-muted">
-              Titles are pulled automatically and you can edit them anytime.
-            </p>
+            <h2 className="text-xl font-semibold text-ink">Drop PDFs or image folders</h2>
           </div>
         </div>
       )}
@@ -208,7 +236,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 StudyBuddy
               </h1>
               <p className="text-[11px] text-ink-muted leading-tight hidden sm:block">
-                Japanese PDF Study Desk
+                Japanese Study Desk
               </p>
             </div>
           </div>
@@ -270,17 +298,65 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               type="button"
               onClick={triggerUpload}
               disabled={importing}
-              className="h-9 px-3.5 sm:px-4 rounded-lg bg-hanko hover:bg-hanko-dark active:scale-[0.99] text-[#0a0a0a] text-sm font-semibold inline-flex items-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-60"
+              aria-label="Add PDF"
+              title="Add PDF"
+              className="h-9 px-2.5 sm:px-4 rounded-lg bg-hanko hover:bg-hanko-dark active:scale-[0.99] text-[#0a0a0a] text-sm font-semibold inline-flex items-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-60"
             >
               <Plus className="w-4 h-4" />
-              <span>{importing ? 'Adding…' : 'Add PDF'}</span>
+              <span className="hidden min-[480px]:inline">Add PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={triggerFolderUpload}
+              disabled={importing}
+              aria-label="Add image folder"
+              title="Add image folder"
+              className="h-9 px-2.5 sm:px-4 rounded-lg border border-border-warm bg-paper hover:bg-desk/50 text-ink text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <FolderPlus className="w-4 h-4" />
+              <span className="hidden min-[480px]:inline">Add image folder</span>
             </button>
           </div>
+        </div>
+        <div
+          role="tablist"
+          aria-label="StudyBuddy"
+          className="mx-auto flex max-w-6xl gap-4 px-5 sm:px-8"
+          onKeyDown={(event) => {
+            const { key } = event;
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
+            event.preventDefault();
+            const next = key === 'Home' ? 'library' : key === 'End' || tab === 'library' ? 'renshuu' : 'library';
+            onTabChange(next);
+            event.currentTarget.querySelector<HTMLButtonElement>(`#study-tab-${next}`)?.focus();
+          }}
+        >
+          {LIBRARY_TABS.map(({ id, label }) => (
+            <button
+              key={id}
+              id={`study-tab-${id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              aria-controls={`study-panel-${id}`}
+              tabIndex={tab === id ? 0 : -1}
+              onClick={() => onTabChange(id)}
+              className={`h-9 border-b-2 px-1.5 text-sm font-medium transition-colors cursor-pointer ${
+                tab === id ? 'border-hanko text-hanko' : 'border-transparent text-ink-muted hover:text-ink'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </header>
 
       {/* Main Content */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-5 sm:px-8 py-7 sm:py-9">
+        <div id="study-panel-renshuu" role="tabpanel" aria-labelledby="study-tab-renshuu" hidden={tab !== 'renshuu'}>
+          {tab === 'renshuu' && <RenshuuSettings configured={renshuuConfigured} onSaveKey={onSaveRenshuuKey} />}
+        </div>
+        <div id="study-panel-library" role="tabpanel" aria-labelledby="study-tab-library" hidden={tab !== 'library'}>
         {importing && importStatus && (
           <div className="mb-5 px-4 py-2.5 rounded-xl bg-paper border border-border-warm text-sm text-ink-muted flex items-center gap-2.5 card-shadow">
             <div className="w-4 h-4 rounded-full border-2 border-hanko/30 border-t-hanko animate-spin shrink-0" />
@@ -296,31 +372,36 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         ) : pdfs.length === 0 ? (
           /* Empty State */
           <div className="max-w-xl mx-auto py-14 sm:py-20 text-center">
-            <div
-              onClick={triggerUpload}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  triggerUpload();
-                }
-              }}
-              className="bg-paper border border-dashed border-border-strong hover:border-hanko/70 rounded-2xl px-8 py-14 card-shadow hover:card-shadow-hover transition-all cursor-pointer group"
-            >
-              <div className="w-16 h-16 mx-auto mb-5 rounded-2xl bg-washi border border-border-warm group-hover:border-hanko/30 flex items-center justify-center transition-colors">
+            <div className="bg-paper border border-dashed border-border-strong rounded-2xl px-8 py-14 card-shadow">
+              <div className="w-16 h-16 mx-auto mb-5 rounded-2xl bg-washi border border-border-warm flex items-center justify-center">
                 <span className="font-serif text-3xl text-hanko font-bold select-none">本</span>
               </div>
               <h2 className="text-xl font-semibold text-ink tracking-tight mb-2">
                 Your Japanese study shelf is empty
               </h2>
               <p className="text-sm text-ink-muted max-w-sm mx-auto mb-7 leading-relaxed">
-                Drop textbooks, kanji worksheets, or graded readers here. Read, write furigana and notes right on the page, and pick up exactly where you stopped.
+                Add a PDF or a folder of PNG or JPEG pages to start reading and taking notes.
               </p>
-              <span className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-hanko group-hover:bg-hanko-dark text-[#0a0a0a] text-sm font-semibold shadow-xs transition-colors">
-                <Upload className="w-4 h-4" />
-                Choose PDF files
-              </span>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={triggerUpload}
+                  disabled={importing}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-hanko hover:bg-hanko-dark text-[#0a0a0a] text-sm font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <Upload className="w-4 h-4" />
+                  Choose PDF files
+                </button>
+                <button
+                  type="button"
+                  onClick={triggerFolderUpload}
+                  disabled={importing}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border-warm bg-washi hover:bg-desk/50 text-ink text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <FolderPlus className="w-4 h-4" />
+                  Choose image folder
+                </button>
+              </div>
               <p className="mt-5 text-[12px] text-ink-subtle">
                 Stored privately in your browser — no uploads, works offline.
               </p>
@@ -399,7 +480,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <select
                     value={sort}
                     onChange={(e) => setSort(e.target.value as LibrarySort)}
-                    aria-label="Sort PDFs"
+                    aria-label="Sort library"
                     className="appearance-none h-9 pl-3 pr-8 rounded-lg bg-paper border border-border-warm text-xs font-medium text-ink outline-none focus:border-hanko/50 cursor-pointer"
                   >
                     <option value="recent">Recently studied</option>
@@ -441,7 +522,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             {filteredPdfs.length === 0 ? (
               <div className="py-16 text-center rounded-2xl border border-dashed border-border-warm bg-paper/50">
                 <p className="text-sm text-ink-muted mb-2">
-                  No PDFs match your current search or filter.
+                  No books match your current search or filter.
                 </p>
                 <button
                   type="button"
@@ -593,7 +674,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                 e.stopPropagation();
                                 setConfirmDeleteId(pdf.id);
                               }}
-                              title="Remove PDF"
+                              title="Remove from library"
                               aria-label={`Remove ${pdf.title}`}
                               className="p-1 rounded-md text-ink-subtle hover:text-hanko hover:bg-hanko/8 opacity-0 group-hover/card:opacity-100 focus:opacity-100 transition-all shrink-0 cursor-pointer"
                             >
@@ -713,7 +794,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(pdf.id)}
-                            title="Remove PDF"
+                            title="Remove from library"
                             aria-label={`Remove ${pdf.title}`}
                             className="p-2 rounded-lg text-ink-subtle hover:text-hanko hover:bg-hanko/8 transition-colors cursor-pointer"
                           >
@@ -728,6 +809,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             )}
           </>
         )}
+        </div>
       </main>
     </div>
   );

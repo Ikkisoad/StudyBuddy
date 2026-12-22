@@ -1,16 +1,12 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
+import { renderPageThumbnail, type ReadingDocument } from './readingDocument';
 import { deriveProperTitle } from './titleUtils';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc;
 
-export type { PDFDocumentProxy, PDFPageProxy };
-
-/** Safe upper bound for canvas pixel area to avoid silent blank canvases on huge scanned pages. */
-export const MAX_CANVAS_PIXELS = 12_000_000;
-
-export interface LoadedPdfHandle {
+interface LoadedPdfHandle {
   doc: PDFDocumentProxy;
   destroy: () => Promise<void>;
 }
@@ -25,7 +21,7 @@ function resolveAssetUrl(subDir: string): string {
   return `${normalizedBase}${normalizedSub}`;
 }
 
-export async function loadPdfDocument(data: ArrayBuffer): Promise<LoadedPdfHandle> {
+async function loadPdf(data: ArrayBuffer): Promise<LoadedPdfHandle> {
   // Always clone the buffer because PDF.js transfers ownership to the worker thread
   const copy = data.slice(0);
   const loadingTask = pdfjsLib.getDocument({
@@ -52,13 +48,39 @@ export async function loadPdfDocument(data: ArrayBuffer): Promise<LoadedPdfHandl
   };
 }
 
-export async function extractPdfImportInfo(data: ArrayBuffer, fileName: string): Promise<{
-  pageCount: number;
-  title: string;
-  pdfInfoTitle?: string;
-  thumbnailDataUrl?: string;
-}> {
-  const handle = await loadPdfDocument(data);
+function toReadingDocument({ doc, destroy }: LoadedPdfHandle): ReadingDocument {
+  return {
+    numPages: doc.numPages,
+    destroy,
+    async getPage(pageNumber) {
+      const page = await doc.getPage(pageNumber);
+      const { width, height } = page.getViewport({ scale: 1 });
+      return {
+        width,
+        height,
+        render(canvas, scale) {
+          return page.render({
+            canvas,
+            viewport: page.getViewport({ scale }),
+            intent: 'display',
+            background: '#ffffff',
+          });
+        },
+        renderTextLayer(container, scale) {
+          return renderTextLayerContent(page, page.getViewport({ scale }), container);
+        },
+      };
+    },
+  };
+}
+
+export async function loadPdfDocument(data: ArrayBuffer): Promise<ReadingDocument> {
+  return toReadingDocument(await loadPdf(data));
+}
+
+export async function extractPdfImportInfo(file: File) {
+  const data = await file.arrayBuffer();
+  const handle = await loadPdf(data);
   const { doc } = handle;
   try {
     const pageCount = doc.numPages;
@@ -81,10 +103,12 @@ export async function extractPdfImportInfo(data: ArrayBuffer, fileName: string):
       // Metadata extraction is optional; fallback to filename
     }
 
-    const title = deriveProperTitle(pdfInfoTitle, fileName);
-    const thumbnailDataUrl = await renderPageThumbnail(doc, 1, 320);
+    const title = deriveProperTitle(pdfInfoTitle, file.name);
+    const thumbnailDataUrl = await renderPageThumbnail(toReadingDocument(handle), 1, 320);
 
     return {
+      data,
+      fileSize: file.size,
       pageCount,
       title,
       pdfInfoTitle,
@@ -95,87 +119,7 @@ export async function extractPdfImportInfo(data: ArrayBuffer, fileName: string):
   }
 }
 
-/**
- * Clamp width/height proportionally so canvas pixel area stays below MAX_CANVAS_PIXELS.
- */
-export function clampViewportScale(
-  baseWidth: number,
-  baseHeight: number,
-  desiredScale: number
-): number {
-  const area = baseWidth * desiredScale * (baseHeight * desiredScale);
-  if (area <= MAX_CANVAS_PIXELS || area <= 0) {
-    return desiredScale;
-  }
-  return desiredScale * Math.sqrt(MAX_CANVAS_PIXELS / area);
-}
-
-// Lightweight concurrency queue so fast scrolling through a 250-page scanned PDF
-// doesn't saturate the PDF worker or starve the main reading canvas.
-const MAX_CONCURRENT_THUMBNAILS = 2;
-let activeThumbnailJobs = 0;
-const thumbnailQueue: Array<() => void> = [];
-
-function runInThumbnailQueue<T>(task: () => Promise<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const execute = () => {
-      activeThumbnailJobs += 1;
-      task()
-        .then(resolve, reject)
-        .finally(() => {
-          activeThumbnailJobs -= 1;
-          const next = thumbnailQueue.shift();
-          if (next) next();
-        });
-    };
-
-    if (activeThumbnailJobs < MAX_CONCURRENT_THUMBNAILS) {
-      execute();
-    } else {
-      thumbnailQueue.push(execute);
-    }
-  });
-}
-
-export function renderPageThumbnail(
-  doc: PDFDocumentProxy,
-  pageNumber: number,
-  targetWidth = 240
-): Promise<string | undefined> {
-  return runInThumbnailQueue(async () => {
-    try {
-      const page = await doc.getPage(pageNumber);
-      const baseViewport = page.getViewport({ scale: 1 });
-      const scale = clampViewportScale(
-        baseViewport.width,
-        baseViewport.height,
-        targetWidth / Math.max(1, baseViewport.width)
-      );
-      const viewport = page.getViewport({ scale });
-
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.floor(viewport.width));
-      canvas.height = Math.max(1, Math.floor(viewport.height));
-
-      // Render using the recommended v6 `canvas` parameter (without conflicting canvasContext)
-      await page.render({
-        canvas,
-        viewport,
-        intent: 'display',
-        background: '#ffffff',
-      }).promise;
-
-      // Do NOT call page.cleanup() here: the same PDFPageProxy may be actively rendering
-      // in the main Reader surface and cleaning it up mid-flight causes blank pages.
-      return canvas.toDataURL('image/jpeg', 0.8);
-    } catch (err) {
-      console.warn(`Thumbnail render failed for page ${pageNumber}`, err);
-      return undefined;
-    }
-  });
-}
-
-export async function renderTextLayerContent(
+async function renderTextLayerContent(
   page: PDFPageProxy,
   viewport: pdfjsLib.PageViewport,
   container: HTMLElement

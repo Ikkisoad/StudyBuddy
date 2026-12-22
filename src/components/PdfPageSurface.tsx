@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { GripHorizontal, Trash2 } from 'lucide-react';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { Check, GripHorizontal, Search, Trash2 } from 'lucide-react';
 import type {
   Annotation,
   AnnotationPage,
@@ -15,17 +14,17 @@ import {
   hitTestStroke,
   renderAnnotationsToCanvas,
 } from '../lib/ink';
-import { clampViewportScale, renderTextLayerContent } from '../lib/pdf';
+import { clampViewportScale, type ReadingDocument } from '../lib/readingDocument';
 
 interface PdfPageSurfaceProps {
   /** Omit to draw on the blank answer sheet for this page. */
-  pdfDoc?: PDFDocumentProxy;
+  pageDocument?: ReadingDocument;
   pageNumber: number;
   /** CSS display width in pixels */
   displayWidth: number;
   /** Natural page aspect ratio (height / width) */
   aspectRatio: number;
-  /** Whether this page should actively render its PDF canvas (used for lazy virtualization) */
+  /** Whether to render page content in the continuous scroll window. */
   shouldRender?: boolean;
   annotations: Annotation[];
   annotationsVisible: boolean;
@@ -38,14 +37,28 @@ interface PdfPageSurfaceProps {
   textFontSize: number;
   spacePanning: boolean;
   onAnnotationsChange: (page: AnnotationPage, next: Annotation[], recordHistory?: boolean) => void;
+  onLookupWord: (word: string) => void;
   onActivePageInteract?: (pageNumber: number) => void;
   onAspectRatioKnown?: (pageNumber: number, aspectRatio: number) => void;
   /** Optional ref registration for PNG export */
   registerCanvas?: (pageNumber: number, canvas: HTMLCanvasElement | null) => void;
 }
 
+function getRenderedNoteSelection(surface: HTMLElement | null) {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || !surface?.contains(selection.anchorNode)) return null;
+
+  const anchor = selection.anchorNode instanceof Element ? selection.anchorNode : selection.anchorNode?.parentElement;
+  const noteText = anchor?.closest<HTMLElement>('[data-note-text-id]');
+  const id = noteText?.dataset.noteTextId;
+  if (!id || !noteText?.contains(selection.focusNode)) return null;
+
+  const text = selection.toString().trim();
+  return text ? { id, text } : null;
+}
+
 export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
-  pdfDoc,
+  pageDocument,
   pageNumber,
   displayWidth,
   aspectRatio,
@@ -61,27 +74,31 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   textFontSize,
   spacePanning,
   onAnnotationsChange,
+  onLookupWord,
   onActivePageInteract,
   onAspectRatioKnown,
   registerCanvas,
 }) => {
-  const pdfCanvasRef = useRef<HTMLCanvasElement>(null);
+  const pageCanvasRef = useRef<HTMLCanvasElement>(null);
   const inkCanvasRef = useRef<HTMLCanvasElement>(null);
   const liveCanvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const lookupPressed = useRef(false);
 
   const [renderedKey, setRenderedKey] = useState<string>('');
   const renderedKeyRef = useRef<string>('');
   const [renderError, setRenderError] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [noteSelection, setNoteSelection] = useState<{ id: string; text: string } | null>(null);
   const [draggingNote, setDraggingNote] = useState<{
     id: string;
     startX: number;
     startY: number;
     origX: number;
     origY: number;
+    anchor: TextAnnotation['anchor'];
   } | null>(null);
 
   // Active stroke drawing refs (kept in refs for 60–120fps zero-react-overhead drawing)
@@ -96,19 +113,19 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
 
   const displayHeight = Math.max(1, Math.round(displayWidth * aspectRatio));
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-  const annotationPage: AnnotationPage = pdfDoc ? pageNumber : `answer:${pageNumber}`;
+  const annotationPage: AnnotationPage = pageDocument ? pageNumber : `answer:${pageNumber}`;
 
   useEffect(() => {
-    if (registerCanvas) {
-      registerCanvas(pageNumber, pdfCanvasRef.current);
+    if (registerCanvas && renderedKey && !renderError) {
+      registerCanvas(pageNumber, pageCanvasRef.current);
       return () => registerCanvas(pageNumber, null);
     }
-  }, [pageNumber, registerCanvas]);
+  }, [pageNumber, registerCanvas, renderedKey, renderError]);
 
-  // Render PDF page content onto pdfCanvas
+  // Render the page beneath the annotation layers.
   useEffect(() => {
-    if (!pdfDoc || !shouldRender) return;
-    const canvas = pdfCanvasRef.current;
+    if (!pageDocument || !shouldRender) return;
+    const canvas = pageCanvasRef.current;
     if (!canvas) return;
 
     const targetKey = `${pageNumber}:${Math.round(displayWidth)}:${dpr.toFixed(2)}:${retryToken}`;
@@ -121,38 +138,25 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
 
     (async () => {
       try {
-        const page = await pdfDoc.getPage(pageNumber);
+        const page = await pageDocument.getPage(pageNumber);
         if (cancelled) return;
 
-        const baseViewport = page.getViewport({ scale: 1 });
-        const trueAspect = baseViewport.height / Math.max(1, baseViewport.width);
+        const trueAspect = page.height / Math.max(1, page.width);
         if (Math.abs(trueAspect - aspectRatio) > 0.01) {
           onAspectRatioKnown?.(pageNumber, trueAspect);
         }
 
-        const cssScale = displayWidth / Math.max(1, baseViewport.width);
-        const viewport = page.getViewport({ scale: cssScale });
-        const safeRenderScale = clampViewportScale(
-          baseViewport.width,
-          baseViewport.height,
-          cssScale * dpr
-        );
-        const scaledViewport = page.getViewport({ scale: safeRenderScale });
-
-        const targetW = Math.max(1, Math.floor(scaledViewport.width));
-        const targetH = Math.max(1, Math.floor(scaledViewport.height));
+        const cssScale = displayWidth / Math.max(1, page.width);
+        const renderScale = clampViewportScale(page.width, page.height, cssScale * dpr);
+        const targetW = Math.max(1, Math.floor(page.width * renderScale));
+        const targetH = Math.max(1, Math.floor(page.height * renderScale));
 
         // Render onto an offscreen canvas first so resizing doesn't flash blank white
         const offscreen = document.createElement('canvas');
         offscreen.width = targetW;
         offscreen.height = targetH;
 
-        const task = page.render({
-          canvas: offscreen,
-          viewport: scaledViewport,
-          intent: 'display',
-          background: '#ffffff',
-        });
+        const task = page.render(offscreen, renderScale);
         renderTask = task;
         await task.promise;
         if (cancelled) return;
@@ -166,9 +170,9 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
           ctx.drawImage(offscreen, 0, 0);
         }
 
-        // Render selectable text layer (non-blocking for scanned textbooks)
+        // Embedded text is rendered independently of the page canvas.
         if (textLayerRef.current) {
-          void renderTextLayerContent(page, viewport, textLayerRef.current);
+          void page.renderTextLayer?.(textLayerRef.current, cssScale);
         }
 
         if (!cancelled) {
@@ -179,13 +183,11 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
         // Ignore cancellation errors triggered during rapid zoom/page flips
         const name = (err as { name?: string })?.name;
         if (name !== 'RenderingCancelledException' && !cancelled) {
-          const message = err instanceof Error ? err.message : 'Unexpected PDF rendering error.';
+          const message = err instanceof Error ? err.message : 'Unexpected page rendering error.';
           console.error(`Failed to render page ${pageNumber}`, err);
           setRenderError(message);
         }
       }
-      // Note: intentionally do NOT call page.cleanup() here, because the sidebar
-      // thumbnail queue may share the same PDFPageProxy simultaneously.
     })();
 
     return () => {
@@ -198,7 +200,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
         }
       }
     };
-  }, [pdfDoc, pageNumber, displayWidth, dpr, shouldRender, retryToken, aspectRatio, onAspectRatioKnown]);
+  }, [pageDocument, pageNumber, displayWidth, dpr, shouldRender, retryToken, aspectRatio, onAspectRatioKnown]);
 
   // Size & repaint committed annotations canvas
   useEffect(() => {
@@ -206,8 +208,9 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
     const live = liveCanvasRef.current;
     if (!canvas || !live) return;
 
-    const pixelW = Math.max(1, Math.round(displayWidth * dpr));
-    const pixelH = Math.max(1, Math.round(displayHeight * dpr));
+    const scale = clampViewportScale(displayWidth, displayHeight, dpr);
+    const pixelW = Math.max(1, Math.round(displayWidth * scale));
+    const pixelH = Math.max(1, Math.round(displayHeight * scale));
 
     if (canvas.width !== pixelW || canvas.height !== pixelH) {
       canvas.width = pixelW;
@@ -279,8 +282,9 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
       const note: TextAnnotation = {
         id,
         type: 'text',
+        anchor: 'left-center',
         x: Math.max(0.01, Math.min(0.85, pt.x)),
-        y: Math.max(0.01, Math.min(0.92, pt.y)),
+        y: pt.y,
         text: '',
         color: textColor,
         fontSize: textFontSize,
@@ -391,8 +395,14 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
       if (!rect) return;
       const dx = (e.clientX - draggingNote.startX) / rect.width;
       const dy = (e.clientY - draggingNote.startY) / rect.height;
-      const nextX = Math.max(0.01, Math.min(0.92, draggingNote.origX + dx));
-      const nextY = Math.max(0.01, Math.min(0.96, draggingNote.origY + dy));
+      const centeredHorizontally = draggingNote.anchor === 'center';
+      const centeredVertically = centeredHorizontally || draggingNote.anchor === 'left-center';
+      const nextX = centeredHorizontally
+        ? Math.max(0, Math.min(1, draggingNote.origX + dx))
+        : Math.max(0.01, Math.min(0.92, draggingNote.origX + dx));
+      const nextY = centeredVertically
+        ? Math.max(0, Math.min(1, draggingNote.origY + dy))
+        : Math.max(0.01, Math.min(0.96, draggingNote.origY + dy));
       const next = workingAnnotationsRef.current.map((ann) =>
         ann.id === draggingNote.id && ann.type === 'text'
           ? { ...ann, x: nextX, y: nextY, updatedAt: Date.now() }
@@ -427,6 +437,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
 
   const commitNote = (id: string, text: string) => {
     setEditingNoteId((curr) => (curr === id ? null : curr));
+    setNoteSelection(null);
     const current = workingAnnotationsRef.current;
     const next = text.trim() ? current : current.filter((ann) => ann.id !== id);
     workingAnnotationsRef.current = next;
@@ -435,6 +446,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
 
   const deleteNote = (id: string) => {
     if (editingNoteId === id) setEditingNoteId(null);
+    setNoteSelection((selection) => selection?.id === id ? null : selection);
     const next = workingAnnotationsRef.current.filter((ann) => ann.id !== id);
     workingAnnotationsRef.current = next;
     onAnnotationsChange(annotationPage, next);
@@ -454,23 +466,38 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   const textNotes = annotationsVisible
     ? annotations.filter((a): a is TextAnnotation => a.type === 'text')
     : [];
+  const trackRenderedSelection = !editingNoteId && textNotes.length > 0 && tool !== 'eraser';
+
+  useEffect(() => {
+    if (!trackRenderedSelection) return;
+
+    const syncSelection = () => {
+      if (lookupPressed.current) return;
+      const next = getRenderedNoteSelection(containerRef.current);
+      setNoteSelection((current) => current?.id === next?.id && current?.text === next?.text ? current : next);
+    };
+
+    syncSelection();
+    document.addEventListener('selectionchange', syncSelection);
+    return () => document.removeEventListener('selectionchange', syncSelection);
+  }, [trackRenderedSelection]);
 
   return (
     <div
       ref={containerRef}
-      data-page-number={pdfDoc ? pageNumber : undefined}
-      aria-label={pdfDoc ? undefined : `Answer sheet for page ${pageNumber}`}
-      role={pdfDoc ? undefined : 'group'}
+      data-page-number={pageDocument ? pageNumber : undefined}
+      aria-label={pageDocument ? undefined : `Answer sheet for page ${pageNumber}`}
+      role={pageDocument ? undefined : 'group'}
       style={{
         width: `${displayWidth}px`,
         height: `${displayHeight}px`,
       }}
       className="relative bg-white paper-shadow rounded-[3px] select-none shrink-0 overflow-hidden"
     >
-      {pdfDoc && (
+      {pageDocument && (
         <>
           <canvas
-            ref={pdfCanvasRef}
+            ref={pageCanvasRef}
             style={{ width: '100%', height: '100%' }}
             className="block pointer-events-none"
           />
@@ -509,9 +536,19 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
         <div className="absolute inset-0 z-[5] pointer-events-none">
           {textNotes.map((note) => {
             const isEditing = editingNoteId === note.id;
-            const fontSizePx = Math.max(11, note.fontSize * (pdfDoc ? displayWidth : Math.max(550, displayWidth)));
-            const noteWidth = (1 - note.x - 0.02) * displayWidth;
-            const acceptsPointer = pdfDoc || isEditing || (tool !== 'pen' && tool !== 'highlighter');
+            const selectedWord = (isEditing || trackRenderedSelection) && noteSelection?.id === note.id ? noteSelection.text : '';
+            const centeredHorizontally = note.anchor === 'center';
+            const centeredVertically = centeredHorizontally || note.anchor === 'left-center';
+            const fontSizePx = Math.max(11, note.fontSize * (pageDocument ? displayWidth : Math.max(550, displayWidth)));
+            const editorRows = Math.max(1, note.text.split('\n').length);
+            const noteWidth = centeredHorizontally
+              ? Math.max(152, 2 * Math.min(note.x, 1 - note.x) * displayWidth)
+              : (1 - note.x - 0.02) * displayWidth;
+            const spaceAboveNote = note.y * displayHeight -
+              (centeredVertically ? (editorRows * fontSizePx * 1.38) / 2 + 6 : 0);
+            const controlsWidth = selectedWord ? 88 : 68;
+            const alignControlsRight = centeredHorizontally ? note.x * displayWidth < 76 : noteWidth < controlsWidth;
+            const acceptsPointer = pageDocument || isEditing || (tool !== 'pen' && tool !== 'highlighter');
 
             return (
               <div
@@ -519,15 +556,33 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
                 style={{
                   left: `${note.x * 100}%`,
                   top: `${note.y * 100}%`,
-                  maxWidth: `${pdfDoc ? Math.max(140, noteWidth) : noteWidth}px`,
+                  translate: centeredVertically ? `${centeredHorizontally ? '-50%' : '0'} -50%` : undefined,
+                  width: centeredHorizontally ? 'max-content' : undefined,
+                  maxWidth: `${pageDocument ? Math.max(140, noteWidth) : noteWidth}px`,
                 }}
                 onClick={(e) => {
                   if (tool === 'eraser') {
                     e.stopPropagation();
                     deleteNote(note.id);
-                  } else if (!isEditing && (tool === 'text' || tool === 'select')) {
+                  } else if (!isEditing && (tool === 'text' || tool === 'select') &&
+                    getRenderedNoteSelection(containerRef.current)?.id !== note.id) {
                     e.stopPropagation();
+                    setNoteSelection(null);
                     setEditingNoteId(note.id);
+                  }
+                }}
+                onBlur={(e) => {
+                  if (isEditing && !e.currentTarget.contains(e.relatedTarget)) {
+                    commitNote(note.id, note.text);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (!isEditing) return;
+                  e.stopPropagation();
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === 'Escape' || (e.ctrlKey && e.key === 'Enter')) {
+                    e.preventDefault();
+                    commitNote(note.id, note.text);
                   }
                 }}
                 className={`group/note absolute rounded-md transition-shadow ${acceptsPointer ? 'pointer-events-auto' : 'pointer-events-none'} ${
@@ -538,10 +593,14 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
                       : 'hover:bg-white/80 hover:ring-1 hover:ring-black/25 px-1 py-0.5 cursor-text'
                 }`}
               >
-                {/* Floating drag & delete handle */}
+                {/* Floating note controls */}
                 <div
-                  className={`flex items-center justify-between gap-1 -top-6 left-0 absolute rounded-md px-1 py-0.5 bg-[#0a0a0a] border border-hanko/60 shadow-md transition-opacity ${
-                    isEditing ? 'opacity-100' : 'opacity-0 group-hover/note:opacity-100'
+                  className={`flex items-center justify-between gap-1 absolute rounded-md px-1 py-0.5 bg-[#0a0a0a] border border-hanko/60 shadow-md transition-opacity ${
+                    (isEditing || selectedWord) && spaceAboveNote < 24 ? 'top-full' : '-top-6'
+                  } ${
+                    (isEditing || selectedWord) && alignControlsRight ? 'right-0' : 'left-0'
+                  } ${
+                    isEditing || selectedWord ? 'opacity-100' : 'opacity-0 group-hover/note:opacity-100'
                   }`}
                 >
                   <button
@@ -556,6 +615,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
                         startY: e.clientY,
                         origX: note.x,
                         origY: note.y,
+                        anchor: note.anchor,
                       });
                     }}
                     className="text-ink-subtle hover:text-ink cursor-grab active:cursor-grabbing p-0.5"
@@ -574,6 +634,43 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
+                  {selectedWord && (
+                    <button
+                      type="button"
+                      title="Look up selection in dictionary"
+                      aria-label="Look up selection in dictionary"
+                      onPointerDown={(e) => {
+                        if (e.button !== 0) return;
+                        e.preventDefault();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        lookupPressed.current = true;
+                      }}
+                      onLostPointerCapture={() => { lookupPressed.current = false; }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onLookupWord(selectedWord);
+                      }}
+                      className="text-hanko hover:text-ink p-0.5 cursor-pointer"
+                    >
+                      <Search className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  )}
+                  {isEditing && (
+                    <button
+                      type="button"
+                      title="Finish editing note (Ctrl+Enter)"
+                      aria-label="Finish editing note"
+                      aria-keyshortcuts="Control+Enter"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        commitNote(note.id, note.text);
+                      }}
+                      className="text-hanko hover:text-ink p-0.5 cursor-pointer"
+                    >
+                      <Check className="w-3 h-3" />
+                    </button>
+                  )}
                 </div>
 
                 {isEditing ? (
@@ -582,27 +679,29 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
                     value={note.text}
                     aria-label="Text note"
                     placeholder="Type note or 日本語…"
-                    rows={Math.max(1, note.text.split('\n').length)}
+                    rows={editorRows}
                     style={{
                       fontSize: `${fontSizePx}px`,
                       lineHeight: 1.38,
                       color: note.color,
-                      minWidth: `${pdfDoc ? 140 : Math.min(140, Math.max(1, noteWidth - 12))}px`,
+                      minWidth: `${pageDocument ? 140 : Math.min(140, Math.max(1, noteWidth - 12))}px`,
                       maxWidth: '100%',
                     }}
-                    onChange={(e) => updateNoteText(note.id, e.target.value)}
-                    onBlur={() => commitNote(note.id, note.text)}
-                    onKeyDown={(e) => {
-                      e.stopPropagation();
-                      if (e.key === 'Escape') {
-                        e.preventDefault();
-                        commitNote(note.id, note.text);
-                      }
+                    onChange={(e) => {
+                      setNoteSelection(null);
+                      updateNoteText(note.id, e.target.value);
                     }}
-                    className="bg-transparent outline-none resize font-medium font-sans block"
+                    onSelect={(e) => {
+                      if (lookupPressed.current) return;
+                      const { value, selectionStart, selectionEnd } = e.currentTarget;
+                      const text = value.slice(selectionStart, selectionEnd).trim();
+                      setNoteSelection(text ? { id: note.id, text } : null);
+                    }}
+                    className="bg-transparent outline-none resize font-medium font-sans block select-text"
                   />
                 ) : (
                   <div
+                    data-note-text-id={note.id}
                     style={{
                       fontSize: `${fontSizePx}px`,
                       lineHeight: 1.38,
@@ -619,7 +718,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
         </div>
       )}
 
-      {/* Subtle loading shimmer or error retry state while PDF page renders */}
+      {/* Loading and retry states */}
       {renderError ? (
         <div className="absolute inset-0 bg-[#1a1a1a] flex flex-col items-center justify-center gap-3 p-6 text-center z-[6]">
           <span className="text-sm font-medium text-white">
@@ -639,7 +738,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
             Retry page
           </button>
         </div>
-      ) : pdfDoc && !renderedKey ? (
+      ) : pageDocument && !renderedKey ? (
         <div className="absolute inset-0 bg-[#1a1a1a] flex items-center justify-center z-[1]">
           <span className="text-xs text-ink-subtle tabular-nums">Loading page {pageNumber}…</span>
         </div>

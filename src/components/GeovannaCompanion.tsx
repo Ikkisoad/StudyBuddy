@@ -1,6 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  useEffect, useRef, useState, type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { ClipboardList, Eye, Pause, Play } from 'lucide-react';
-import { GEOVANNA_AWAY_OPTIONS, type GeovannaPreferences } from '../hooks/useGeovannaPreferences';
+import {
+  GEOVANNA_AWAY_OPTIONS, GEOVANNA_MAX_SIZE, GEOVANNA_MIN_SIZE, type GeovannaPosition, type GeovannaPreferences,
+} from '../hooks/useGeovannaPreferences';
 import { useStudySession } from '../hooks/useStudySession';
 import type { HomeworkReaction } from '../lib/homework';
 import { formatStudyTime } from '../lib/studySession';
@@ -17,13 +22,33 @@ interface GeovannaCompanionProps {
   onNotify: (message: string) => void;
 }
 
+interface DragGesture {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  originLeft: number;
+  originTop: number;
+  position: GeovannaPosition | null;
+}
+
+const ARROW_MOVES: Partial<Record<string, GeovannaPosition>> = {
+  ArrowLeft: { x: -16, y: 0 },
+  ArrowRight: { x: 16, y: 0 },
+  ArrowUp: { x: 0, y: -16 },
+  ArrowDown: { x: 0, y: 16 },
+};
+
 export function GeovannaCompanion({
   unfinished, reaction, preferences: prefs, onPreferencesChange, quiet, onQuietChange, onOpenHomework, onNotify,
 }: GeovannaCompanionProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [dragPosition, setDragPosition] = useState<GeovannaPosition | null>(null);
   const container = useRef<HTMLElement>(null);
+  const dragArea = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const settings = useRef<HTMLElement>(null);
+  const gesture = useRef<DragGesture | null>(null);
+  const suppressPointerClick = useRef(false);
   const subdued = quiet || prefs.hidden;
   const timer = useStudySession({ awayMinutes: prefs.awayMinutes, desktopReminders: prefs.desktopReminders, quiet: subdued });
   const time = formatStudyTime(timer.elapsedMs);
@@ -31,8 +56,14 @@ export function GeovannaCompanion({
   const TimerActionIcon = timer.active ? Pause : Play;
   const activeReaction = subdued ? null : reaction;
   const pose = activeReaction?.kind ?? (timer.pausedForAway ? 'away' : timer.active ? 'reading' : 'idle');
-  const corner = prefs.corner === 'right' ? 'right-3 sm:right-5 items-end' : 'left-3 sm:left-5 items-start';
-  const alignment = prefs.corner === 'right' ? 'right-0' : 'left-0';
+  const position = dragPosition ?? prefs.position;
+  const dockSide = prefs.corner === 'right' ? 'right-0' : 'left-0';
+  const flyoutSide = (position?.y ?? 1) >= .5 ? 'above' : 'below';
+  const avatarStyle = {
+    '--geo-x': position?.x ?? (prefs.corner === 'right' ? 1 : 0),
+    '--geo-y': position?.y ?? 1,
+    '--geo-scale': prefs.size / 100,
+  } as CSSProperties;
 
   useEffect(() => {
     if (!prefs.hidden) preloadGeovannaPoses();
@@ -40,7 +71,7 @@ export function GeovannaCompanion({
 
   useEffect(() => {
     if (!menuOpen) return;
-    settings.current?.focus();
+    settings.current?.focus({ preventScroll: true });
     const closeOnOutside = (event: PointerEvent) => {
       if (event.target instanceof Node && !container.current?.contains(event.target)) setMenuOpen(false);
     };
@@ -56,6 +87,67 @@ export function GeovannaCompanion({
       window.removeEventListener('keydown', closeOnEscape);
     };
   }, [menuOpen]);
+
+  const positionAt = (avatar: HTMLButtonElement, left: number, top: number): GeovannaPosition | null => {
+    const bounds = dragArea.current?.getBoundingClientRect();
+    if (!bounds) return null;
+    const { width, height } = avatar.getBoundingClientRect();
+    const horizontalTravel = bounds.width - width;
+    const verticalTravel = bounds.height - height;
+    return {
+      x: Math.min(1, Math.max(0, (left - bounds.left) / (horizontalTravel || 1))),
+      y: Math.min(1, Math.max(0, (top - bounds.top) / (verticalTravel || 1))),
+    };
+  };
+
+  const startDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!event.isPrimary || event.button !== 0 || gesture.current) return;
+    const avatar = event.currentTarget.getBoundingClientRect();
+    suppressPointerClick.current = false;
+    gesture.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originLeft: avatar.left,
+      originTop: avatar.top,
+      position: null,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const moveDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = gesture.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (!drag.position && Math.hypot(dx, dy) < 5) return;
+
+    const next = positionAt(event.currentTarget, drag.originLeft + dx, drag.originTop + dy);
+    if (!next) return;
+    if (!drag.position) setMenuOpen(false);
+    drag.position = next;
+    setDragPosition(next);
+  };
+
+  const finishDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = gesture.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    gesture.current = null;
+    if (!drag.position) return;
+    suppressPointerClick.current = true;
+    onPreferencesChange({ position: drag.position });
+    setDragPosition(null);
+  };
+
+  const moveWithKeyboard = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    const delta = ARROW_MOVES[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const avatar = event.currentTarget.getBoundingClientRect();
+    const next = positionAt(event.currentTarget, avatar.left + delta.x, avatar.top + delta.y);
+    if (next) onPreferencesChange({ position: next });
+  };
 
   const changeDesktopReminders = async (enabled: boolean) => {
     if (enabled) {
@@ -80,24 +172,37 @@ export function GeovannaCompanion({
   };
 
   return (
-    <aside ref={container} aria-label="Geovanna study companion" className={`pointer-events-none fixed bottom-3 z-40 flex max-w-[calc(100%-1.5rem)] flex-col gap-2 sm:bottom-5 ${corner}`}>
-      {!subdued && !menuOpen && (timer.pausedForAway || activeReaction) && (
-        <div role="status" className="pointer-events-auto max-w-64 rounded-xl border border-border-strong bg-paper p-3 text-xs text-ink shadow-xl">
-          {activeReaction ? (
-            activeReaction.kind === 'list' ? 'Homework complete!' : 'One more page done.'
-          ) : (
-            <>
-              <p>I stopped the clock at <span className="font-semibold text-hanko tabular-nums">{time}</span>.</p>
-              <button type="button" onClick={timer.startOrResume} className="mt-2 font-semibold text-hanko underline underline-offset-3">Resume session</button>
-            </>
-          )}
-        </div>
-      )}
-
-      <div className={`relative flex flex-col gap-2 ${prefs.corner === 'left' ? 'items-start' : 'items-end'}`}>
+    <aside ref={container} aria-label="Geovanna study companion" className="pointer-events-none fixed inset-0 z-[110] overflow-clip">
+      <div ref={dragArea} className="geo-area" style={avatarStyle} data-docked={!position}>
+        {!subdued && !menuOpen && !dragPosition && (timer.pausedForAway || activeReaction) && (
+          <div role="status" data-side={flyoutSide} className="geo-flyout pointer-events-auto overflow-y-auto rounded-xl border border-border-strong bg-paper p-3 text-xs text-ink shadow-xl">
+            {activeReaction ? (
+              activeReaction.kind === 'list' ? 'Homework complete!' : 'One more page done.'
+            ) : (
+              <>
+                <p>I stopped the clock at <span className="font-semibold text-hanko tabular-nums">{time}</span>.</p>
+                <button type="button" onClick={timer.startOrResume} className="mt-2 font-semibold text-hanko underline underline-offset-3">Resume session</button>
+              </>
+            )}
+          </div>
+        )}
         {menuOpen && (
-          <section ref={settings} id="geovanna-settings" aria-label="Geovanna settings" tabIndex={-1} className={`pointer-events-auto absolute bottom-[calc(100%+0.5rem)] ${alignment} max-h-[calc(100dvh-12rem)] w-60 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border border-border-strong bg-paper p-3 text-sm shadow-2xl focus:outline-none`}>
+          <section ref={settings} id="geovanna-settings" aria-label="Geovanna settings" tabIndex={-1} data-side={flyoutSide} className="geo-flyout geo-settings pointer-events-auto overflow-y-auto rounded-xl border border-border-strong bg-paper p-3 text-sm shadow-2xl focus:outline-none">
             <h2 className="mb-2 font-semibold">Geovanna</h2>
+            <label className="mb-2 grid gap-1 text-xs">
+              <span className="flex justify-between gap-2">Size <span className="tabular-nums text-ink-muted">{prefs.size}%</span></span>
+              <input
+                type="range"
+                min={GEOVANNA_MIN_SIZE}
+                max={GEOVANNA_MAX_SIZE}
+                step={5}
+                value={prefs.size}
+                aria-label="Geovanna size"
+                aria-valuetext={`${prefs.size}%`}
+                onChange={(event) => onPreferencesChange({ size: event.target.valueAsNumber })}
+                className="w-full accent-hanko cursor-pointer"
+              />
+            </label>
             <label className="flex min-h-9 items-center justify-between gap-2 text-xs">
               Pause after time away
               <select
@@ -123,7 +228,7 @@ export function GeovannaCompanion({
               </label>
             )}
             <div className="mt-2 grid gap-1 border-t border-border-warm pt-2 text-left text-xs font-medium">
-              <button type="button" onClick={() => onPreferencesChange({ corner: prefs.corner === 'right' ? 'left' : 'right' })} className="rounded-lg p-2 text-left hover:bg-washi">
+              <button type="button" onClick={() => onPreferencesChange({ corner: prefs.corner === 'right' ? 'left' : 'right', position: null })} className="rounded-lg p-2 text-left hover:bg-washi">
                 Move to {prefs.corner === 'right' ? 'left' : 'right'} corner
               </button>
               <button type="button" onClick={() => { onPreferencesChange({ hidden: true }); setMenuOpen(false); }} className="rounded-lg p-2 text-left hover:bg-washi">Hide Geovanna</button>
@@ -137,17 +242,27 @@ export function GeovannaCompanion({
             ref={menuButton}
             type="button"
             aria-label="Geovanna settings"
-            title="Geovanna settings"
+            aria-description="Drag or use the arrow keys to move Geovanna."
+            title="Click for settings or drag to move"
             aria-expanded={menuOpen}
             aria-controls={menuOpen ? 'geovanna-settings' : undefined}
-            onClick={() => setMenuOpen((open) => !open)}
-            className="geo-avatar pointer-events-auto cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hanko"
+            onPointerDown={startDrag}
+            onPointerMove={moveDrag}
+            onPointerUp={finishDrag}
+            onPointerCancel={finishDrag}
+            onLostPointerCapture={finishDrag}
+            onKeyDown={moveWithKeyboard}
+            onClick={(event) => {
+              if (event.detail > 0 && suppressPointerClick.current) return;
+              setMenuOpen((open) => !open);
+            }}
+            className={`geo-avatar pointer-events-auto touch-none select-none rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hanko ${dragPosition ? 'cursor-grabbing' : 'cursor-grab'}`}
           >
             <GeovannaSprite key={activeReaction?.sequence ?? pose} pose={pose} />
           </button>
         )}
 
-        <div className="pointer-events-auto inline-flex h-9 items-center gap-1 rounded-xl border border-border-strong bg-paper p-1 text-xs font-medium shadow-xl">
+        <div className={`pointer-events-auto absolute bottom-0 z-[2] ${dockSide} inline-flex h-9 items-center gap-1 rounded-xl border border-border-strong bg-paper p-1 text-xs font-medium shadow-xl`}>
           {prefs.hidden && (
             <button
               type="button"

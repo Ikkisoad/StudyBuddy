@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GeovannaCompanion } from './components/GeovannaCompanion';
 import { HomeworkDialog } from './components/HomeworkDialog';
-import { LibraryView } from './components/LibraryView';
+import { LibraryView, type LibraryTab } from './components/LibraryView';
 import { ReaderView, type HomeworkPageRequest, type ReaderNavigation } from './components/ReaderView';
 import { useGeovannaPreferences } from './hooks/useGeovannaPreferences';
 import {
@@ -9,13 +9,17 @@ import {
   exportStudyBackup,
   importStudyBackup,
   listPdfs,
-  saveNewPdf,
+  saveNewDocument,
   updateHomework,
   updatePdfMeta,
 } from './lib/db';
+import type { DocumentImport } from './lib/documentImport';
 import { createId } from './lib/format';
 import type { HomeworkChange, HomeworkReaction } from './lib/homework';
+import { prepareImageFolder } from './lib/imageDocument';
 import { extractPdfImportInfo } from './lib/pdf';
+import { readReaderZoom, storeReaderZoom, type ReaderZoom } from './lib/readerZoom';
+import { readRenshuuKey, storeRenshuuKey } from './lib/renshuu';
 import type { PdfMeta, StudyBackup } from './types';
 
 export const App: React.FC = () => {
@@ -23,7 +27,11 @@ export const App: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
   const [importStatus, setImportStatus] = useState<string | undefined>();
+  const importInProgress = useRef(false);
+  const [libraryTab, setLibraryTab] = useState<LibraryTab>('library');
+  const [renshuuKey, setRenshuuKey] = useState(readRenshuuKey);
   const [readerLocation, setReaderLocation] = useState<{ pdfId: string; request?: HomeworkPageRequest } | null>(null);
+  const [readerZoom, setReaderZoom] = useState(readReaderZoom);
   const [homeworkOpen, setHomeworkOpen] = useState(false);
   const [homeworkReaction, setHomeworkReaction] = useState<HomeworkReaction | null>(null);
   const [geovannaPreferences, updateGeovannaPreferences] = useGeovannaPreferences();
@@ -40,6 +48,11 @@ export const App: React.FC = () => {
 
   const showToast = useCallback((message: string) => {
     setToast(message);
+  }, []);
+
+  const updateReaderZoom = useCallback((zoom: ReaderZoom) => {
+    setReaderZoom(zoom);
+    storeReaderZoom(zoom);
   }, []);
 
   useEffect(() => {
@@ -70,64 +83,64 @@ export const App: React.FC = () => {
     void refreshLibrary();
   }, [refreshLibrary]);
 
-  const handleImportFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const files = Array.from(fileList).filter(
-        (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
-      );
-      if (files.length === 0) {
-        showToast('Please select valid PDF files.');
+  const handleImport = useCallback(
+    async (imports: DocumentImport[]) => {
+      if (importInProgress.current) return;
+      if (imports.length === 0) {
+        showToast('Choose a PDF or a folder of PNG or JPEG pages.');
         return;
       }
 
+      importInProgress.current = true;
+      setLibraryTab('library');
       setImporting(true);
       let importedCount = 0;
+      let errorMessage = '';
 
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        setImportStatus(
-          files.length > 1
-            ? `Importing ${i + 1} of ${files.length}: ${file.name}…`
-            : `Importing ${file.name}…`
-        );
-        try {
-          const data = await file.arrayBuffer();
-          const info = await extractPdfImportInfo(data, file.name);
-          const now = Date.now();
-          const meta: PdfMeta = {
-            id: createId(),
-            title: info.title,
-            fileName: file.name,
-            pdfInfoTitle: info.pdfInfoTitle,
-            fileSize: file.size,
-            pageCount: info.pageCount,
-            lastPage: 1,
-            maxPageReached: 1,
-            bookmarks: [],
-            annotatedPages: [],
-            addedAt: now,
-            lastOpenedAt: now,
-            thumbnailDataUrl: info.thumbnailDataUrl,
-          };
-          await saveNewPdf(meta, data);
-          setPdfs((prev) => [meta, ...prev]);
-          importedCount += 1;
-        } catch (err) {
-          console.error(`Failed to import ${file.name}`, err);
-          showToast(`Could not read "${file.name}".`);
+      try {
+        for (const [index, item] of imports.entries()) {
+          setImportStatus(imports.length > 1
+            ? `Importing ${index + 1} of ${imports.length} · ${item.name}…`
+            : `Importing ${item.name}…`);
+          try {
+            const { data, ...info } = item.type === 'pdf'
+              ? await extractPdfImportInfo(item.file)
+              : await prepareImageFolder(await item.getFiles(), item.name);
+            const now = Date.now();
+            const meta: PdfMeta = {
+              ...info,
+              id: createId(),
+              fileName: item.name,
+              sourceType: item.type,
+              lastPage: 1,
+              maxPageReached: 1,
+              bookmarks: [],
+              annotatedPages: [],
+              addedAt: now,
+              lastOpenedAt: now,
+            };
+            await saveNewDocument(meta, data);
+            setPdfs((prev) => [meta, ...prev]);
+            importedCount += 1;
+          } catch (err) {
+            console.error(`Failed to import ${item.name}`, err);
+            errorMessage = err instanceof DOMException && err.name === 'QuotaExceededError'
+              ? 'Browser storage is full.'
+              : item.type === 'images' && err instanceof Error
+                ? err.message
+                : `Could not import "${item.name}".`;
+          }
         }
+      } finally {
+        importInProgress.current = false;
+        setImporting(false);
+        setImportStatus(undefined);
       }
 
-      setImporting(false);
-      setImportStatus(undefined);
-
-      if (importedCount > 0) {
-        showToast(
-          importedCount === 1
-            ? 'PDF added to your library.'
-            : `Added ${importedCount} PDFs to your library.`
-        );
-      }
+      const added = importedCount === 1
+        ? 'Added 1 book to your library.'
+        : `Added ${importedCount} books to your library.`;
+      showToast(importedCount ? [added, errorMessage].filter(Boolean).join(' ') : errorMessage);
     },
     [showToast]
   );
@@ -147,7 +160,7 @@ export const App: React.FC = () => {
       await deletePdf(id);
       setPdfs((prev) => prev.filter((p) => p.id !== id));
       setReaderLocation((current) => current?.pdfId === id ? null : current);
-      showToast('Removed PDF from library.');
+      showToast('Removed book from library.');
     },
     [showToast]
   );
@@ -161,6 +174,17 @@ export const App: React.FC = () => {
   const openHomework = () => {
     setHomeworkReaction(null);
     setHomeworkOpen(true);
+  };
+
+  const saveRenshuuKey = (key: string) => {
+    storeRenshuuKey(key);
+    setRenshuuKey(key);
+  };
+
+  const openRenshuuSettings = async () => {
+    if (readerNavigation.current && !(await readerNavigation.current.prepareToLeave())) return;
+    setLibraryTab('renshuu');
+    setReaderLocation(null);
   };
 
   const handleHomeworkChange = async (pdfId: string, change: HomeworkChange) => {
@@ -240,21 +264,33 @@ export const App: React.FC = () => {
         <ReaderView
           key={activePdf.id}
           pdf={activePdf}
+          zoom={readerZoom}
+          onZoomChange={updateReaderZoom}
+          renshuuKey={renshuuKey}
+          onOpenRenshuuSettings={() => void openRenshuuSettings()}
           homeworkPageRequest={readerLocation?.request}
           navigationRef={readerNavigation}
           onSaveHomeworkPage={(pdfId, page) => void saveCurrentHomeworkPage(pdfId, page)}
+          onCompleteHomeworkPage={(pdfId, page) => handleHomeworkChange(pdfId, { type: 'set-done', page, done: true })}
           onOpenHomework={openHomework}
-          onBack={() => setReaderLocation(null)}
+          onBack={() => {
+            setLibraryTab('library');
+            setReaderLocation(null);
+          }}
           onMetaUpdated={handleMetaUpdated}
           onNotify={showToast}
         />
       ) : (
         <LibraryView
           pdfs={pdfs}
+          tab={libraryTab}
+          onTabChange={setLibraryTab}
+          renshuuConfigured={Boolean(renshuuKey)}
+          onSaveRenshuuKey={saveRenshuuKey}
           loading={loading}
           importing={importing}
           importStatus={importStatus}
-          onImportFiles={handleImportFiles}
+          onImport={handleImport}
           onOpenPdf={(pdfId) => setReaderLocation({ pdfId })}
           onRenamePdf={handleRenamePdf}
           onDeletePdf={handleDeletePdf}

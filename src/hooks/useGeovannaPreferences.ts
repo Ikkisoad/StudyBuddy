@@ -1,25 +1,45 @@
 import { useEffect, useState } from 'react';
 
+export interface GeovannaPosition {
+  x: number;
+  y: number;
+}
+
 export interface GeovannaPreferences {
   corner: 'left' | 'right';
   hidden: boolean;
   awayMinutes: number;
   desktopReminders: boolean;
+  position: GeovannaPosition | null;
+  size: number;
 }
 
 const PREFERENCES_KEY = 'studybuddy.geovanna.preferences';
 export const GEOVANNA_AWAY_OPTIONS = [1, 3, 5, 10, 15, 30];
-const DEFAULTS: GeovannaPreferences = { corner: 'right', hidden: false, awayMinutes: 5, desktopReminders: false };
+export const GEOVANNA_MIN_SIZE = 60;
+export const GEOVANNA_MAX_SIZE = 500;
+const DEFAULTS: GeovannaPreferences = {
+  corner: 'right', hidden: false, awayMinutes: 5, desktopReminders: false, position: null, size: 100,
+};
+
+function isPositionFraction(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+}
 
 function readPreferences(): GeovannaPreferences {
   try {
     const saved = JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? 'null');
     if (saved) {
+      const x = saved.position?.x;
+      const y = saved.position?.y;
       return {
         corner: saved.corner === 'left' ? 'left' : 'right',
         hidden: saved.hidden === true,
         awayMinutes: GEOVANNA_AWAY_OPTIONS.includes(saved.awayMinutes) ? saved.awayMinutes : DEFAULTS.awayMinutes,
         desktopReminders: saved.desktopReminders === true,
+        position: isPositionFraction(x) && isPositionFraction(y) ? { x, y } : null,
+        size: Number.isInteger(saved.size) && saved.size >= GEOVANNA_MIN_SIZE && saved.size <= GEOVANNA_MAX_SIZE
+          ? saved.size : DEFAULTS.size,
       };
     }
   } catch {

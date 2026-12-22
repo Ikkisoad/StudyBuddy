@@ -1,5 +1,6 @@
 import type { Annotation, AnnotationPage, HomeworkPage, PageAnnotationsRecord, PdfMeta, StudyBackup } from '../types';
 import { changeHomeworkPages, type HomeworkChange } from './homework';
+import type { ImagePage } from './imageDocument';
 
 const DB_NAME = 'studybuddy-japanese-pdf';
 const DB_VERSION = 1;
@@ -8,9 +9,11 @@ const STORE_PDFS = 'pdfs';
 const STORE_FILES = 'pdfFiles';
 const STORE_ANNOTATIONS = 'annotations';
 
-interface PdfFileRecord {
+type DocumentData = ArrayBuffer | ImagePage[];
+
+interface DocumentFileRecord {
   id: string;
-  data: ArrayBuffer;
+  data: DocumentData;
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -83,20 +86,20 @@ export async function getPdfMeta(id: string): Promise<PdfMeta | undefined> {
   return reqToPromise(tx.objectStore(STORE_PDFS).get(id) as IDBRequest<PdfMeta | undefined>);
 }
 
-export async function getPdfFile(id: string): Promise<ArrayBuffer | undefined> {
+export async function getDocumentFile(id: string): Promise<DocumentData | undefined> {
   const db = await openDB();
   const tx = db.transaction(STORE_FILES, 'readonly');
   const record = await reqToPromise(
-    tx.objectStore(STORE_FILES).get(id) as IDBRequest<PdfFileRecord | undefined>
+    tx.objectStore(STORE_FILES).get(id) as IDBRequest<DocumentFileRecord | undefined>
   );
   return record?.data;
 }
 
-export async function saveNewPdf(meta: PdfMeta, fileData: ArrayBuffer): Promise<void> {
+export async function saveNewDocument(meta: PdfMeta, fileData: DocumentData): Promise<void> {
   const db = await openDB();
   const tx = db.transaction([STORE_PDFS, STORE_FILES], 'readwrite');
   tx.objectStore(STORE_PDFS).put(meta);
-  tx.objectStore(STORE_FILES).put({ id: meta.id, data: fileData } satisfies PdfFileRecord);
+  tx.objectStore(STORE_FILES).put({ id: meta.id, data: fileData } satisfies DocumentFileRecord);
   await txDone(tx);
 }
 

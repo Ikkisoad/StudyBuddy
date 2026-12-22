@@ -136,11 +136,51 @@ body,
   cursor: cell;
 }
 
+.geo-area {
+  --sprite-size: calc(clamp(5rem, 23dvh, 9rem) * var(--geo-scale));
+  --geo-avatar-width: calc(var(--sprite-size) * .55);
+  --geo-left: calc((100% - var(--geo-avatar-width)) * var(--geo-x));
+  --geo-top: calc((100% - var(--sprite-size)) * var(--geo-y));
+  position: absolute;
+  inset: clamp(.5rem, 3vw, 1.25rem);
+}
+
+.geo-area[data-docked="true"] {
+  --geo-top: max(0px, calc(100% - var(--sprite-size) - 2.75rem));
+}
+
 .geo-avatar {
-  --sprite-size: clamp(5rem, 23dvh, 9rem);
-  position: relative;
-  width: calc(var(--sprite-size) * .55);
+  position: absolute;
+  top: var(--geo-top);
+  left: var(--geo-left);
+  z-index: 1;
+  width: var(--geo-avatar-width);
   height: var(--sprite-size);
+}
+
+.geo-flyout {
+  --geo-flyout-width: min(15rem, 100%);
+  --geo-flyout-room: min(5rem, 100%);
+  --geo-flyout-offset: clamp(0px, var(--geo-flyout-anchor), calc(100% - var(--geo-flyout-room)));
+  position: absolute;
+  left: clamp(0px, calc(100% * var(--geo-x) - var(--geo-flyout-width) / 2), calc(100% - var(--geo-flyout-width)));
+  z-index: 3;
+  width: var(--geo-flyout-width);
+  max-height: calc(100% - var(--geo-flyout-offset));
+}
+
+.geo-settings {
+  --geo-flyout-room: min(16rem, 100%);
+}
+
+.geo-flyout[data-side="above"] {
+  --geo-flyout-anchor: calc(100% - var(--geo-top) + .5rem);
+  bottom: var(--geo-flyout-offset);
+}
+
+.geo-flyout[data-side="below"] {
+  --geo-flyout-anchor: calc(var(--geo-top) + var(--sprite-size) + .5rem);
+  top: var(--geo-flyout-offset);
 }
 
 .geo-avatar .geo-sprite {
