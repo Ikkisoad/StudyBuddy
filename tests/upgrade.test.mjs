@@ -37,7 +37,7 @@ async function oldLibrary(page) {
 
 const contents = async (page) => {
   const [books, notes, files] = await Promise.all(['pdfs', 'annotations'].map(page.stored)
-    .concat(page.run(async () => (await testTools.stored('pdfFiles')).map(({ id, data }) => [id, data.byteLength]))));
+    .concat(page.run(async () => (await testTools.stored('pdfFiles')).map(({ id, data }) => [id, data.byteLength ?? data.size]))));
   return { books, notes, files };
 };
 
@@ -52,6 +52,11 @@ test('a version 1 library is upgraded with nothing lost, and its book opens', as
   assert.deepEqual(await page.stored('studyTime'), []);
   await page.openBook('Old book');
   assert.equal(await page.run(() => document.querySelector('[aria-label="Current page number"]').value), '2');
+  // Opening it once stores its file in the form that can be read in parts.
+  assert.equal(await page.run(async () => (await testTools.stored('pdfFiles'))[0].data instanceof Blob), true);
+  assert.deepEqual((await contents(page)).files, before.files);
+  await page.load();
+  await page.openBook('Old book');
 });
 
 test('an update waits for an older tab, says so, and goes on when it closes', async (t) => {

@@ -52,7 +52,8 @@ npm run build       # typecheck, then a production build into dist/
 This is the part that can't be rebuilt. Be careful with it.
 
 - IndexedDB `studybuddy-japanese-pdf`, version 2: `pdfs` (titles, progress, bookmarks, homework,
-  cover), `pdfFiles` (an `ArrayBuffer` for a PDF, a list of image blobs for a folder) and
+  cover), `pdfFiles` (a `Blob` for a PDF, or an `ArrayBuffer` until an old one is next opened; a list
+  of image blobs for a folder) and
   `annotations` (one record per page, `<book>:<page>` or `<book>:answer:<page>`).
 - Positions and widths of ink and notes are fractions of the page, never pixels.
 - Records written by older versions must keep opening. A new field is optional and has a default

@@ -11,11 +11,13 @@ const STORE_FILES = 'pdfFiles';
 const STORE_ANNOTATIONS = 'annotations';
 const STORE_STUDY_TIME = 'studyTime';
 
-type DocumentData = ArrayBuffer | ImagePage[];
+/** A PDF is a Blob, so it can be read in parts. A folder is a list of its images. */
+type DocumentData = Blob | ImagePage[];
 
 interface DocumentFileRecord {
   id: string;
-  data: DocumentData;
+  /** PDFs added before version 1.2 are an ArrayBuffer until they are next opened. */
+  data: DocumentData | ArrayBuffer;
 }
 
 /**
@@ -119,7 +121,17 @@ export async function getDocumentFile(id: string): Promise<DocumentData | undefi
   const record = await reqToPromise(
     tx.objectStore(STORE_FILES).get(id) as IDBRequest<DocumentFileRecord | undefined>
   );
-  return record?.data;
+  if (!(record?.data instanceof ArrayBuffer)) return record?.data;
+  const data = new Blob([record.data], { type: 'application/pdf' });
+  try {
+    const change = db.transaction(STORE_FILES, 'readwrite');
+    change.objectStore(STORE_FILES).put({ id, data } satisfies DocumentFileRecord);
+    await txDone(change);
+  } catch (error) {
+    // It still opens from the old record, such as when the disk is too full for both.
+    console.warn('Could not store the PDF in its new form', error);
+  }
+  return data;
 }
 
 /** Adds a book. If a restored book was waiting for this file, it gets it and keeps its notes. */

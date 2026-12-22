@@ -21,11 +21,29 @@ function resolveAssetUrl(subDir: string): string {
   return `${normalizedBase}${normalizedSub}`;
 }
 
-async function loadPdf(data: ArrayBuffer): Promise<LoadedPdfHandle> {
-  // Always clone the buffer because PDF.js transfers ownership to the worker thread
-  const copy = data.slice(0);
+/** Gives PDF.js only the parts of a file it asks for, so a big scan is never in memory whole. */
+class BlobRange extends pdfjsLib.PDFDataRangeTransport {
+  onReadError: (error: unknown) => void = () => {};
+
+  constructor(private readonly blob: Blob) {
+    super(blob.size, null);
+  }
+
+  requestDataRange(begin: number, end: number): void {
+    this.blob.slice(begin, end).arrayBuffer().then(
+      (part) => this.onDataRange(begin, new Uint8Array(part)),
+      (error) => this.onReadError(error),
+    );
+  }
+}
+
+async function loadPdf(blob: Blob): Promise<LoadedPdfHandle> {
+  const range = new BlobRange(blob);
   const loadingTask = pdfjsLib.getDocument({
-    data: copy,
+    range,
+    rangeChunkSize: 2 ** 18,
+    disableAutoFetch: true,
+    disableStream: true,
     useSystemFonts: true,
     cMapUrl: resolveAssetUrl('cmaps'),
     cMapPacked: true,
@@ -35,7 +53,15 @@ async function loadPdf(data: ArrayBuffer): Promise<LoadedPdfHandle> {
     useWasm: true,
     stopAtErrors: false,
   });
-  const doc = await loadingTask.promise;
+  // PDF.js would wait forever for a part that can't be read.
+  const unreadable = new Promise<never>((_, reject) => {
+    range.onReadError = (error) => {
+      reject(error);
+      void loadingTask.destroy();
+    };
+  });
+  unreadable.catch((error) => console.error('Failed to read a part of the PDF', error));
+  const doc = await Promise.race([loadingTask.promise, unreadable]);
   return {
     doc,
     destroy: async () => {
@@ -74,13 +100,12 @@ function toReadingDocument({ doc, destroy }: LoadedPdfHandle): ReadingDocument {
   };
 }
 
-export async function loadPdfDocument(data: ArrayBuffer): Promise<ReadingDocument> {
+export async function loadPdfDocument(data: Blob): Promise<ReadingDocument> {
   return toReadingDocument(await loadPdf(data));
 }
 
 export async function extractPdfImportInfo(file: File) {
-  const data = await file.arrayBuffer();
-  const handle = await loadPdf(data);
+  const handle = await loadPdf(file);
   const { doc } = handle;
   try {
     const pageCount = doc.numPages;
@@ -107,7 +132,7 @@ export async function extractPdfImportInfo(file: File) {
     const thumbnailDataUrl = await renderPageThumbnail(toReadingDocument(handle), 1, 320);
 
     return {
-      data,
+      data: file,
       fileSize: file.size,
       pageCount,
       title,

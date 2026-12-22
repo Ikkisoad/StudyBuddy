@@ -255,6 +255,24 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
 
 ## C. Bigger improvements
 
+### <a id="n18"></a>N18. Big PDFs open with less memory
+
+- N18. **Big PDFs open with less memory (M).** Added 21 December 2026. **Read:**
+  opening a PDF loads the whole file and then copies it, so a 300 MB scan needs about 600 MB
+  before the first page. Not measured yet: that comes first. After N10.
+  - Keep new PDFs in a form that can be read in pieces. Books already stored must still open.
+  - **Done when:** the memory and the time to the first page are measured before and after on a
+    large made-up scan, and both are lower.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** A PDF is stored so that it can be read in parts, and
+    only the parts the page needs are read. A book already in the library is changed over the first
+    time it is opened.
+    - **The numbers**, on a made-up 301 MB scan of 107 pages: opening it peaks at 418 MB instead of
+      944, and the first page shows after about 0.5 s instead of 1.0. Adding it peaks at 415 MB
+      instead of 1,300, but takes about 6 s instead of 4.
+    - **Tests:** opening a 20 MB PDF reads under a tenth of it, an old book opens before and after it
+      is changed over, and a file that can't be read gives a message.
+    - **Try by hand:** your biggest scan. Going fast through its pages reads them as you go.
+
 ## D. New features (last)
 
 ## E. Lower priority for now

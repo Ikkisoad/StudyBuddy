@@ -63,3 +63,33 @@ test('a palm on the page neither draws nor spoils the pen stroke', async (t) => 
   await page.until(async () => (await testTools.stored('annotations'))[0].annotations.length === 2);
   assert.deepEqual((await ends())[1], [2, 0.2, 0.4]);
 });
+
+test('a big PDF is read in parts, and a file that cannot be read says so', async (t) => {
+  const page = await openApp(t);
+  const size = await page.run(() => {
+    // 20 MB that no page uses, before the table at the file's end that PDF.js reads first.
+    const small = testTools.pdf(3, 'x.pdf');
+    return small.text().then((text) => {
+      const cut = text.indexOf('xref\n');
+      const filler = `9999 0 obj\n<< /Length ${20 * 2 ** 20} >>\nstream\n${' '.repeat(20 * 2 ** 20)}\nendstream\nendobj\n`;
+      const file = new File([text.slice(0, cut), filler, text.slice(cut).replace(`startxref\n${cut}`, `startxref\n${cut + filler.length}`)], 'big.pdf');
+      testTools.choose(document.querySelector('input[accept*="pdf"]'), [file]);
+      return file.size;
+    });
+  });
+  await page.until(() => document.querySelector('article'));
+  await page.load();
+  await page.run(() => {
+    window.read = 0;
+    const slice = Blob.prototype.slice;
+    Blob.prototype.slice = function (begin, end) { window.read += end - begin; return slice.call(this, begin, end); };
+  });
+  await page.openBook('big');
+  const read = await page.run(() => window.read);
+  assert.ok(read > 0 && read < size / 10, `read ${read} of ${size} bytes`);
+
+  await page.load();
+  await page.run(() => { Blob.prototype.arrayBuffer = () => Promise.reject(new Error('unreadable')); });
+  await page.run(() => document.querySelector('article').click());
+  await page.until(() => document.body.innerText.includes('Unable to open this PDF'));
+});

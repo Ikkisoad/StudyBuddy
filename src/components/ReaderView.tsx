@@ -330,7 +330,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           return;
         }
 
-        const doc = data instanceof ArrayBuffer
+        const doc = data instanceof Blob
           ? await import('../lib/pdf').then((pdf) => pdf.loadPdfDocument(data))
           : openImageDocument(data);
         if (!active) {

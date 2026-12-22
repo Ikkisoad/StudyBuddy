@@ -46,7 +46,6 @@ The queue at a glance, in its order.
 **Tier B**
 
 **Tier C**
-- N18 (M) - big PDFs open with less memory
 
 **Tier D**
 - N22 (S) - look up words selected in a PDF
@@ -96,12 +95,7 @@ they are, and a book still counts as Done at its last page.
 - N21. Credits. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n21)).
 
 #### C. Bigger improvements
-- <a id="n18"></a>N18. **Big PDFs open with less memory (M).** Added 21 December 2026. **Read:**
-  opening a PDF loads the whole file and then copies it, so a 300 MB scan needs about 600 MB
-  before the first page. Not measured yet: that comes first. After N10.
-  - Keep new PDFs in a form that can be read in pieces. Books already stored must still open.
-  - **Done when:** the memory and the time to the first page are measured before and after on a
-    large made-up scan, and both are lower.
+- N18. Big PDFs open with less memory. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n18)).
 
 #### D. New features (last)
 - <a id="n22"></a>N22. **Look up words selected in a PDF (S).** Added 21 December 2026. The dictionary
