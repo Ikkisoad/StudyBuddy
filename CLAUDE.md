@@ -39,7 +39,7 @@ npm run build       # typecheck, then a production build into dist/
 | `src/components/ReaderView.tsx` | The reader: toolbar, zoom, shortcuts, undo, saving, reading modes |
 | `src/components/PdfPageSurface.tsx` | One page: its picture, text layer, ink and text notes. Also the answer sheet |
 | `src/components/HomeworkDialog.tsx`, `GeovannaCompanion.tsx` | Homework; the companion and study timer |
-| `src/lib/db.ts` | All of IndexedDB, plus backup and restore |
+| `src/lib/db.ts`, `backup.ts` | All of IndexedDB, plus backup and restore; the checks a backup must pass |
 | `src/lib/readingDocument.ts` | What the reader needs from a book. `pdf.ts` and `imageDocument.ts` provide it |
 | `src/lib/ink.ts` | Drawing and erasing strokes, and drawing notes for the PNG export |
 | `src/lib/homework.ts`, `studySession.ts`, `format.ts`, `titleUtils.ts` | Pure rules, with no browser needed |
@@ -60,6 +60,8 @@ This is the part that can't be rebuilt. Be careful with it.
 - A backup (JSON) holds the `pdfs` and `annotations` records. It leaves out the book files,
   covers, preferences and the Renshuu key. A change to what is stored is also made in the backup,
   its restore and its checks.
+- A restored book whose file isn't here has `needsFile`. Adding a file of the same size and page
+  count joins it.
 - Preferences are in `localStorage` under `studybuddy.*`.
 - The Renshuu key is in `localStorage` as plain text and goes only to `api.renshuu.org`. Never
   print it, log it, or put it in a backup, a test or a commit. Tests never call Renshuu.

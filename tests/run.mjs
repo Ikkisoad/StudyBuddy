@@ -52,7 +52,7 @@ try {
     root,
     logLevel: 'error',
     cacheDir: join(root, 'node_modules/.vite-test'),
-    server: { host: 'localhost', port: 5391, strictPort: false, hmr: false, watch: null },
+    server: { host: 'localhost', port: 5391, strictPort: false, hmr: false, watch: null, forwardConsole: false },
   });
   browser = spawn(browserPath, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,

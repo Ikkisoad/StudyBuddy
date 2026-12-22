@@ -1,4 +1,5 @@
-import type { Annotation, AnnotationPage, HomeworkPage, PageAnnotationsRecord, PdfMeta, StudyBackup } from '../types';
+import type { Annotation, AnnotationPage, PageAnnotationsRecord, PdfMeta, StudyBackup } from '../types';
+import { checkStudyBackup, findSameFile } from './backup';
 import { changeHomeworkPages, type HomeworkChange } from './homework';
 import type { ImagePage } from './imageDocument';
 
@@ -95,12 +96,20 @@ export async function getDocumentFile(id: string): Promise<DocumentData | undefi
   return record?.data;
 }
 
-export async function saveNewDocument(meta: PdfMeta, fileData: DocumentData): Promise<void> {
+/** Adds a book. If a restored book was waiting for this file, it gets it and keeps its notes. */
+export async function saveNewDocument(meta: PdfMeta, fileData: DocumentData): Promise<PdfMeta> {
   const db = await openDB();
   const tx = db.transaction([STORE_PDFS, STORE_FILES], 'readwrite');
-  tx.objectStore(STORE_PDFS).put(meta);
-  tx.objectStore(STORE_FILES).put({ id: meta.id, data: fileData } satisfies DocumentFileRecord);
-  await txDone(tx);
+  const done = txDone(tx);
+  const books = await reqToPromise(tx.objectStore(STORE_PDFS).getAll() as IDBRequest<PdfMeta[]>);
+  const waiting = findSameFile(meta, books.filter((book) => book.needsFile));
+  const saved: PdfMeta = waiting
+    ? { ...waiting, fileName: meta.fileName, pdfInfoTitle: meta.pdfInfoTitle, thumbnailDataUrl: meta.thumbnailDataUrl, needsFile: undefined }
+    : meta;
+  tx.objectStore(STORE_PDFS).put(saved);
+  tx.objectStore(STORE_FILES).put({ id: saved.id, data: fileData } satisfies DocumentFileRecord);
+  await done;
+  return saved;
 }
 
 export async function updatePdfMeta(
@@ -223,58 +232,72 @@ export async function exportStudyBackup(): Promise<StudyBackup> {
   };
 }
 
-export async function importStudyBackup(backup: StudyBackup): Promise<{ updatedPdfs: number; restoredPages: number }> {
-  if (!backup || backup.version !== 1 || !Array.isArray(backup.pdfs) || !Array.isArray(backup.annotations)) {
-    throw new Error('Invalid StudyBuddy backup file.');
-  }
+export interface RestoreResult {
+  books: number;
+  pages: number;
+  /** Restored books whose file is not in this library. */
+  needFile: number;
+}
+
+/**
+ * Restores a whole backup, or none of it. What the backup holds replaces what is here; pages it
+ * doesn't have are left alone. A book that isn't here is kept, waiting for its file.
+ */
+export async function importStudyBackup(file: unknown): Promise<RestoreResult> {
+  const backup = checkStudyBackup(file);
   const db = await openDB();
   const tx = db.transaction([STORE_PDFS, STORE_ANNOTATIONS], 'readwrite');
-  const pdfStore = tx.objectStore(STORE_PDFS);
-  const annStore = tx.objectStore(STORE_ANNOTATIONS);
+  const done = txDone(tx);
+  try {
+    const pdfStore = tx.objectStore(STORE_PDFS);
+    const annStore = tx.objectStore(STORE_ANNOTATIONS);
+    const library = new Map((await reqToPromise(pdfStore.getAll() as IDBRequest<PdfMeta[]>)).map((book) => [book.id, book]));
 
-  let updatedPdfs = 0;
-  let restoredPages = 0;
-
-  for (const incoming of backup.pdfs) {
-    const existing = await reqToPromise(pdfStore.get(incoming.id) as IDBRequest<PdfMeta | undefined>);
-    if (existing) {
-      const homework = new Map<number, HomeworkPage>();
-      if (Array.isArray(incoming.homeworkPages)) {
-        for (const item of incoming.homeworkPages) {
-          if (item && Number.isInteger(item.page) && item.page >= 1 && item.page <= existing.pageCount &&
-              typeof item.done === 'boolean') {
-            homework.set(item.page, { page: item.page, done: item.done });
-          }
-        }
-      }
-      pdfStore.put({
-        ...existing,
+    // Books still under their own ID come first, so a copy of the same file can't take their place.
+    const unclaimed = new Map(library);
+    for (const { id } of backup.pdfs) unclaimed.delete(id);
+    const restored = new Map<string, PdfMeta>();
+    for (const incoming of backup.pdfs) {
+      const existing = library.get(incoming.id) ?? findSameFile(incoming, [...unclaimed.values()]);
+      if (existing) unclaimed.delete(existing.id);
+      restored.set(incoming.id, {
+        ...(existing ?? { ...incoming, needsFile: true }),
         title: incoming.title,
         lastPage: incoming.lastPage,
-        maxPageReached: incoming.maxPageReached,
-        bookmarks: incoming.bookmarks ?? existing.bookmarks,
-        homeworkPages: Array.isArray(incoming.homeworkPages)
-          ? [...homework.values()].sort((a, b) => a.page - b.page)
-          : existing.homeworkPages,
-        annotatedPages: incoming.annotatedPages ?? existing.annotatedPages,
+        maxPageReached: incoming.maxPageReached ?? incoming.lastPage,
+        bookmarks: incoming.bookmarks ?? existing?.bookmarks ?? [],
+        homeworkPages: incoming.homeworkPages?.filter(({ page }) => page <= incoming.pageCount) ?? existing?.homeworkPages,
         tag: incoming.tag,
-        lastOpenedAt: Math.max(existing.lastOpenedAt, incoming.lastOpenedAt),
+        lastOpenedAt: Math.max(existing?.lastOpenedAt ?? 0, incoming.lastOpenedAt),
       });
-      updatedPdfs += 1;
     }
-  }
 
-  const existingIds = new Set(
-    (await reqToPromise(pdfStore.getAllKeys())).map((k) => String(k))
-  );
-
-  for (const record of backup.annotations) {
-    if (existingIds.has(record.pdfId)) {
-      annStore.put(record);
-      restoredPages += 1;
+    let pages = 0;
+    for (const { pdfId, pageNumber, annotations, updatedAt } of backup.annotations) {
+      const book = restored.get(pdfId);
+      if (!book || annotations.length === 0) continue;
+      annStore.put({
+        key: annotationKey(book.id, pageNumber), pdfId: book.id, pageNumber, annotations, updatedAt,
+      } satisfies PageAnnotationsRecord);
+      pages += 1;
     }
-  }
 
-  await txDone(tx);
-  return { updatedPdfs, restoredPages };
+    // List the marked pages from the ink that is really stored, including pages newer than the backup.
+    for (const book of restored.values()) {
+      const keys = await reqToPromise(annStore.index('pdfId').getAllKeys(IDBKeyRange.only(book.id)));
+      const marked = new Set(keys.map((key) => Number(String(key).split(':').at(-1))));
+      pdfStore.put({ ...book, annotatedPages: [...marked].sort((a, b) => a - b) } satisfies PdfMeta);
+    }
+
+    await done;
+    return { books: restored.size, pages, needFile: [...restored.values()].filter((book) => book.needsFile).length };
+  } catch (error) {
+    done.catch(() => {});
+    try {
+      tx.abort();
+    } catch {
+      // It has already been undone.
+    }
+    throw error;
+  }
 }

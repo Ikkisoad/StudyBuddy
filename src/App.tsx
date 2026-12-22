@@ -20,7 +20,7 @@ import { prepareImageFolder } from './lib/imageDocument';
 import { extractPdfImportInfo } from './lib/pdf';
 import { readReaderZoom, storeReaderZoom, type ReaderZoom } from './lib/readerZoom';
 import { readRenshuuKey, storeRenshuuKey } from './lib/renshuu';
-import type { PdfMeta, StudyBackup } from './types';
+import type { PdfMeta } from './types';
 
 export const App: React.FC = () => {
   const [pdfs, setPdfs] = useState<PdfMeta[]>([]);
@@ -57,7 +57,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 2800);
+    const t = window.setTimeout(() => setToast(null), Math.max(2800, toast.length * 60));
     return () => window.clearTimeout(t);
   }, [toast]);
 
@@ -95,6 +95,7 @@ export const App: React.FC = () => {
       setLibraryTab('library');
       setImporting(true);
       let importedCount = 0;
+      let reunitedCount = 0;
       let errorMessage = '';
 
       try {
@@ -119,9 +120,10 @@ export const App: React.FC = () => {
               addedAt: now,
               lastOpenedAt: now,
             };
-            await saveNewDocument(meta, data);
-            setPdfs((prev) => [meta, ...prev]);
+            const saved = await saveNewDocument(meta, data);
+            setPdfs((prev) => [saved, ...prev.filter((pdf) => pdf.id !== saved.id)]);
             importedCount += 1;
+            if (saved.id !== meta.id) reunitedCount += 1;
           } catch (err) {
             console.error(`Failed to import ${item.name}`, err);
             errorMessage = err instanceof DOMException && err.name === 'QuotaExceededError'
@@ -140,7 +142,8 @@ export const App: React.FC = () => {
       const added = importedCount === 1
         ? 'Added 1 book to your library.'
         : `Added ${importedCount} books to your library.`;
-      showToast(importedCount ? [added, errorMessage].filter(Boolean).join(' ') : errorMessage);
+      const reunited = reunitedCount > 0 && 'The notes and progress from your backup are back.';
+      showToast(importedCount ? [added, reunited, errorMessage].filter(Boolean).join(' ') : errorMessage);
     },
     [showToast]
   );
@@ -215,6 +218,12 @@ export const App: React.FC = () => {
   };
 
   const openHomeworkPage = async (pdfId: string, page: number) => {
+    if (pdfs.find((pdf) => pdf.id === pdfId)?.needsFile) {
+      setLibraryTab('library');
+      setHomeworkOpen(false);
+      showToast('Add this book’s file again to open it.');
+      return true;
+    }
     if (readerLocation?.pdfId !== pdfId && readerNavigation.current &&
         !(await readerNavigation.current.prepareToLeave())) return false;
     setReaderLocation({ pdfId, request: { page } });
@@ -244,15 +253,15 @@ export const App: React.FC = () => {
     async (file: File) => {
       try {
         const text = await file.text();
-        const parsed = JSON.parse(text) as StudyBackup;
-        const result = await importStudyBackup(parsed);
+        const result = await importStudyBackup(JSON.parse(text));
         await refreshLibrary();
         showToast(
-          `Restored ${result.updatedPdfs} book records and ${result.restoredPages} annotated pages.`
+          `Restored ${result.books} ${result.books === 1 ? 'book' : 'books'} and ${result.pages} annotated ${result.pages === 1 ? 'page' : 'pages'}.` +
+          (result.needFile ? ` ${result.needFile} ${result.needFile === 1 ? 'needs its' : 'need their'} file: add it again to read on.` : '')
         );
       } catch (err) {
         console.error('Backup restore failed', err);
-        showToast('Invalid backup file.');
+        showToast('This backup file is damaged or isn’t from StudyBuddy. Nothing was changed.');
       }
     },
     [refreshLibrary, showToast]

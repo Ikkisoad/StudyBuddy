@@ -1,5 +1,7 @@
 // Drives the app in the browser that run.mjs started. Each openApp() is a separate, empty library.
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const KEYS = { Enter: 13, Tab: 9, Escape: 27, End: 35, Home: 36, ArrowLeft: 37, ArrowRight: 39 };
 
@@ -177,6 +179,12 @@ export async function openApp(t, { width = 1280, height = 900 } = {}) {
       await mouse('mousePressed', at[0], 1);
       for (const point of at.slice(1)) await mouse('mouseMoved', point, 1);
       await mouse('mouseReleased', at.at(-1), 0);
+    },
+    /** Saves a picture to look at, only when STUDYBUDDY_SHOTS names a folder. */
+    async shot(name) {
+      if (!process.env.STUDYBUDDY_SHOTS) return;
+      const { data } = await send('Page.captureScreenshot', { format: 'png' });
+      writeFileSync(join(process.env.STUDYBUDDY_SHOTS, `${name}.png`), Buffer.from(data, 'base64'));
     },
     stored: (store) => page.run((name) => testTools.stored(name), store),
   };

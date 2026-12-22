@@ -42,8 +42,6 @@ reported. Anything that touches stored data ships with a test, whatever its size
 The queue at a glance, in its order.
 
 **Tier A**
-- N2 (M) - a backup restores into a new browser or a re-added book
-- N3 (S) - a damaged backup changes nothing (after N2)
 - N4 (S) - the library never seems to vanish because the port was taken
 - N5 (S) - the last stroke is kept when the page closes
 - N6 (M) - continuous scroll stops using gigabytes on long PDFs
@@ -92,25 +90,8 @@ they are, and a book still counts as Done at its last page.
 
 #### A. Top priority: performance, bugs and broken controls
 - N1. First automated tests. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n1)).
-- <a id="n2"></a>N2. **A backup restores into a new browser or a re-added book (M).** Added 21
-  December 2026. **Seen:** a book with ink was backed up, removed and added again from the same
-  file. The restore brought back 0 books and 0 pages. A backup only finds a book by an ID that is
-  made up anew at each import, so today it can't rescue notes after the browser's data is cleared
-  or on another computer.
-  - The library's backup menu is also hidden while the library is empty, which is when it is
-    needed most.
-  - Recognise a book by its contents (or, for backups made before this, by file name, size and
-    page count), and keep notes whose book isn't there yet until it is added.
-  - **Done when:** after clearing the browser, adding the same file and restoring brings back
-    titles, progress, bookmarks, homework, ink and answers, and the app names any book it couldn't
-    match.
-- <a id="n3"></a>N3. **A damaged backup changes nothing (S).** Added 21 December 2026. After N2.
-  - **Your answer (21 December 2026),** on whether a page changed since the backup keeps the newer
-    version: "Keep it as it is." So restoring still puts back what the backup holds.
-  - **Seen:** a damaged file was reported as invalid, but the title before the damage had already
-    been changed. Check the whole file first, and restore all of it or none of it.
-  - **Seen:** a page annotated after the backup kept its ink but left the marks list.
-  - **Done when:** tests cover both cases, and the marks list always matches the stored ink.
+- N2. A backup restores into a new browser or a re-added book. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n2)).
+- N3. A damaged backup changes nothing. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n3)).
 - <a id="n4"></a>N4. **The library never seems to vanish because the port was taken (S).** Added 21
   December 2026. **Read:** when another project is already using port 5173, Vite quietly starts
   StudyBuddy on 5174. The browser keeps each address's data apart, so the library looks empty, and

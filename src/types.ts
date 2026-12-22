@@ -40,6 +40,8 @@ export interface PdfMeta {
   tag?: string;
   addedAt: number;
   lastOpenedAt: number;
+  /** Restored from a backup, but its file has not been added to this library yet */
+  needsFile?: boolean;
   /** Data URL of the rendered first-page thumbnail */
   thumbnailDataUrl?: string;
 }

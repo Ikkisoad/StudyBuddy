@@ -159,6 +159,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   const triggerUpload = () => fileInputRef.current?.click();
   const triggerFolderUpload = () => folderInputRef.current?.click();
+  const openBook = (pdf: PdfMeta) => {
+    if (!pdf.needsFile) onOpenPdf(pdf.id);
+    else if (!importing) (pdf.sourceType === 'images' ? triggerFolderUpload : triggerUpload)();
+  };
 
   return (
     <div
@@ -242,57 +246,56 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            {pdfs.length > 0 && (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setMenuOpen((v) => !v)}
-                  aria-label="Backup options"
-                  title="Backup notes & progress"
-                  className="h-9 w-9 rounded-lg border border-border-warm bg-paper hover:bg-desk/50 text-ink-muted hover:text-ink flex items-center justify-center transition-colors"
-                >
-                  <MoreVertical className="w-4 h-4" />
-                </button>
-                {menuOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setMenuOpen(false)}
-                    />
-                    <div className="absolute right-0 mt-1.5 w-56 rounded-xl bg-paper border border-border-warm card-shadow-hover py-1.5 z-50">
-                      <div className="px-3 py-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
-                        Notes & Progress
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          onExportBackup();
-                        }}
-                        className="w-full px-3 py-2 text-left text-sm text-ink hover:bg-washi flex items-center gap-2.5 transition-colors"
-                      >
-                        <Download className="w-4 h-4 text-ink-muted" />
-                        Export backup (JSON)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          backupInputRef.current?.click();
-                        }}
-                        className="w-full px-3 py-2 text-left text-sm text-ink hover:bg-washi flex items-center gap-2.5 transition-colors"
-                      >
-                        <Upload className="w-4 h-4 text-ink-muted" />
-                        Restore backup (JSON)
-                      </button>
-                      <p className="px-3 pt-1.5 pb-1 text-[11px] text-ink-subtle leading-snug">
-                        Saves custom titles, last pages, bookmarks, and scribbles.
-                      </p>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-label="Backup options"
+                title="Backup notes & progress"
+                className="h-9 w-9 rounded-lg border border-border-warm bg-paper hover:bg-desk/50 text-ink-muted hover:text-ink flex items-center justify-center transition-colors"
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
+              {menuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setMenuOpen(false)}
+                  />
+                  <div className="absolute right-0 mt-1.5 w-56 rounded-xl bg-paper border border-border-warm card-shadow-hover py-1.5 z-50">
+                    <div className="px-3 py-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
+                      Notes & Progress
                     </div>
-                  </>
-                )}
-              </div>
-            )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onExportBackup();
+                      }}
+                      disabled={pdfs.length === 0}
+                      className="disabled:opacity-40 disabled:pointer-events-none w-full px-3 py-2 text-left text-sm text-ink hover:bg-washi flex items-center gap-2.5 transition-colors"
+                    >
+                      <Download className="w-4 h-4 text-ink-muted" />
+                      Export backup (JSON)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        backupInputRef.current?.click();
+                      }}
+                      className="w-full px-3 py-2 text-left text-sm text-ink hover:bg-washi flex items-center gap-2.5 transition-colors"
+                    >
+                      <Upload className="w-4 h-4 text-ink-muted" />
+                      Restore backup (JSON)
+                    </button>
+                    <p className="px-3 pt-1.5 pb-1 text-[11px] text-ink-subtle leading-snug">
+                      Saves titles, progress, bookmarks, homework, and notes. Book files aren’t included, so keep your copies.
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
 
             <button
               type="button"
@@ -402,6 +405,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   Choose image folder
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => backupInputRef.current?.click()}
+                className="mt-4 text-sm font-medium text-hanko hover:underline cursor-pointer"
+              >
+                Restore a backup
+              </button>
               <p className="mt-5 text-[12px] text-ink-subtle">
                 Stored privately in your browser — no uploads, works offline.
               </p>
@@ -549,7 +559,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   return (
                     <article
                       key={pdf.id}
-                      onClick={() => onOpenPdf(pdf.id)}
+                      onClick={() => openBook(pdf)}
                       className="group/card bg-paper rounded-2xl border border-border-warm hover:border-border-strong card-shadow hover:card-shadow-hover transition-all duration-200 overflow-hidden flex flex-col cursor-pointer"
                     >
                       {/* Thumbnail Cover */}
@@ -562,7 +572,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           />
                         ) : (
                           <div className="w-3/4 h-full bg-white rounded-[4px] shadow-sm flex items-center justify-center text-ink-subtle">
-                            <FileText className="w-10 h-10 opacity-40" />
+                            {pdf.needsFile ? (
+                              <p className="px-3 text-center text-xs text-[#525252] wrap-anywhere">
+                                <span className="block font-semibold text-[#0a0a0a]">File needed</span>
+                                Add {pdf.fileName} again to read on. Your notes are safe.
+                              </p>
+                            ) : <FileText className="w-10 h-10 opacity-40" />}
                           </div>
                         )}
 
@@ -612,7 +627,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/80 via-black/35 to-transparent opacity-0 group-hover/card:opacity-100 transition-opacity duration-200 flex justify-center">
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-hanko text-[#0a0a0a] text-xs font-semibold shadow-md">
                             <BookOpen className="w-3.5 h-3.5" />
-                            {hasStarted ? `Resume page ${pdf.lastPage}` : 'Start reading'}
+                            {pdf.needsFile ? 'Add the file again' : hasStarted ? `Resume page ${pdf.lastPage}` : 'Start reading'}
                           </span>
                         </div>
                       </div>
@@ -701,7 +716,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   return (
                     <div
                       key={pdf.id}
-                      onClick={() => onOpenPdf(pdf.id)}
+                      onClick={() => openBook(pdf)}
                       className="group/card flex items-center gap-4 px-4 py-3 hover:bg-washi/70 transition-colors cursor-pointer"
                     >
                       <div className="w-11 h-14 rounded-md bg-desk/70 border border-border-warm overflow-hidden shrink-0 flex items-center justify-center">
@@ -725,7 +740,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         />
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-xs text-ink-muted">
                           <span className="truncate max-w-[260px]" title={pdf.fileName}>
-                            {pdf.fileName}
+                            {pdf.needsFile && <span className="font-semibold text-hanko">File needed · </span>}{pdf.fileName}
                           </span>
                           <span>·</span>
                           <span>{formatFileSize(pdf.fileSize)}</span>

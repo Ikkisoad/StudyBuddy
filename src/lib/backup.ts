@@ -1,0 +1,74 @@
+import type { Annotation, PageAnnotationsRecord, PdfMeta, StudyBackup } from '../types';
+
+type BackupBook = StudyBackup['pdfs'][number];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isPage(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 1;
+}
+
+function isOptional(value: unknown, check: (value: unknown) => boolean): boolean {
+  return value === undefined || check(value);
+}
+
+function isListOf(value: unknown, check: (value: unknown) => boolean): boolean {
+  return Array.isArray(value) && value.every(check);
+}
+
+function isBook(value: unknown): value is BackupBook {
+  return isRecord(value) &&
+    typeof value.id === 'string' && value.id !== '' &&
+    typeof value.title === 'string' && typeof value.fileName === 'string' &&
+    isNumber(value.fileSize) && isPage(value.pageCount) &&
+    isPage(value.lastPage) && isOptional(value.maxPageReached, isPage) &&
+    isNumber(value.addedAt) && isNumber(value.lastOpenedAt) &&
+    isOptional(value.sourceType, (type) => type === 'pdf' || type === 'images') &&
+    isOptional(value.tag, (tag) => typeof tag === 'string') &&
+    isOptional(value.bookmarks, (pages) => isListOf(pages, isPage)) &&
+    isOptional(value.annotatedPages, (pages) => isListOf(pages, isPage)) &&
+    isOptional(value.homeworkPages, (items) => isListOf(items, (item) =>
+      isRecord(item) && isPage(item.page) && typeof item.done === 'boolean'));
+}
+
+function isAnnotation(value: unknown): value is Annotation {
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.color !== 'string') return false;
+  if (value.type === 'text') {
+    return typeof value.text === 'string' && isNumber(value.x) && isNumber(value.y) && isNumber(value.fontSize);
+  }
+  return value.type === 'stroke' && (value.tool === 'pen' || value.tool === 'highlighter') &&
+    isNumber(value.width) && isNumber(value.opacity) &&
+    isListOf(value.points, (point) => isRecord(point) && isNumber(point.x) && isNumber(point.y) && isNumber(point.p));
+}
+
+function isAnnotatedPage(value: unknown): value is PageAnnotationsRecord {
+  return isRecord(value) && typeof value.pdfId === 'string' &&
+    (isPage(value.pageNumber) || (typeof value.pageNumber === 'string' && /^answer:[1-9]\d*$/.test(value.pageNumber))) &&
+    isListOf(value.annotations, isAnnotation);
+}
+
+/** Checks a whole backup file before any of it is used. Throws if any part is damaged. */
+export function checkStudyBackup(value: unknown): StudyBackup {
+  if (!isRecord(value) || value.version !== 1 || !isListOf(value.pdfs, isBook) || !isListOf(value.annotations, isAnnotatedPage)) {
+    throw new Error('Invalid StudyBuddy backup file.');
+  }
+  return value as unknown as StudyBackup;
+}
+
+type BookFile = Pick<PdfMeta, 'fileName' | 'fileSize' | 'pageCount' | 'sourceType'>;
+
+/**
+ * Finds the same file among other books. IDs are made up at import, so a file that was added again
+ * is recognised by its exact size and page count, and by its name if several fit.
+ */
+export function findSameFile<T extends BookFile>(file: BookFile, books: T[]): T | undefined {
+  const same = books.filter((book) => book.fileSize === file.fileSize && book.pageCount === file.pageCount &&
+    (book.sourceType ?? 'pdf') === (file.sourceType ?? 'pdf'));
+  return same.find((book) => book.fileName === file.fileName) ?? same[0];
+}
