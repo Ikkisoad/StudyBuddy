@@ -42,7 +42,6 @@ reported. Anything that touches stored data ships with a test, whatever its size
 The queue at a glance, in its order.
 
 **Tier A**
-- N1 (S) - first automated tests
 - N2 (M) - a backup restores into a new browser or a re-added book
 - N3 (S) - a damaged backup changes nothing (after N2)
 - N4 (S) - the library never seems to vanish because the port was taken
@@ -53,7 +52,7 @@ The queue at a glance, in its order.
 
 **Tier B**
 - N9 (S) - ask the browser to keep the library
-- N10 (S) - safe ground for database changes (after N1)
+- N10 (S) - safe ground for database changes
 - N12 (S) - Ctrl shortcuts don't switch tools
 - N13 (S) - one bad image doesn't stop a whole folder
 - N14 (S) - exported PNGs wrap notes like the screen does
@@ -92,13 +91,7 @@ StudyBuddy only on the computer, so N11 moved to E, next to the phone app (N26).
 they are, and a book still counts as Done at its last page.
 
 #### A. Top priority: performance, bugs and broken controls
-- <a id="n1"></a>N1. **First automated tests (S).** Added 21 December 2026. There are none today.
-  - Node's own test runner already runs the pure rules with no new package (tried with
-    `homework.ts` and `format.ts` on Node 23): page ranges, homework changes, the study timer,
-    titles, progress, and which strokes the eraser hits.
-  - Saving, backup and restore are tested in a real browser.
-  - **Your answer (21 December 2026):** "real browser" (over adding `fake-indexeddb`).
-  - **Done when:** `npm test` passes, and fails when one of those rules is broken on purpose.
+- N1. First automated tests. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n1)).
 - <a id="n2"></a>N2. **A backup restores into a new browser or a re-added book (M).** Added 21
   December 2026. **Seen:** a book with ink was backed up, removed and added again from the same
   file. The restore brought back 0 books and 0 pages. A backup only finds a book by an ID that is

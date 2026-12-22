@@ -12,6 +12,7 @@ about Godot, `wimi_*` modules, controllers and `tr()` don't apply.
 ```
 npm run dev         # http://localhost:5173
 npm run typecheck
+npm test            # every test; `npm test -- backup` runs the files with that name
 npm run build       # typecheck, then a production build into dist/
 ```
 
@@ -21,8 +22,12 @@ npm run build       # typecheck, then a production build into dist/
   a page you made yourself, never the owner's books.
 - **Never change the port or the host the app runs on** without a way to carry the library over:
   a new address is a new, empty library.
-- Before a commit: `npm run typecheck` and `npm run build` pass, and a change to what is on screen
-  was looked at in a browser. There are no automated tests yet (ROADMAP N1).
+- Before a commit: `npm run typecheck`, `npm test` and `npm run build` pass, and a change to what is
+  on screen was looked at in a browser.
+- Tests are `tests/*.test.mjs`, on Node's own runner. `tests/run.mjs` starts a Vite server and a
+  headless Chrome or Edge with an empty profile and no internet; `openApp(t)` from `tests/app.mjs`
+  opens the app in its own library. A script error in the page fails the test. Every change to
+  behaviour comes with its test.
 - Stop only the servers you started. Other sessions run Vite and Node too.
 
 ## Layout
@@ -39,6 +44,7 @@ npm run build       # typecheck, then a production build into dist/
 | `src/lib/ink.ts` | Drawing and erasing strokes, and drawing notes for the PNG export |
 | `src/lib/homework.ts`, `studySession.ts`, `format.ts`, `titleUtils.ts` | Pure rules, with no browser needed |
 | `src/lib/renshuu.ts` | The Renshuu dictionary API and its key |
+| `tests/` | The tests, and what runs them |
 | `public/` | PDF.js's own character maps, fonts and decoders, with their licences |
 
 ## The owner's data
