@@ -1033,7 +1033,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         </div>
 
         {/* Right: Bookmark, View mode, Zoom, Export */}
-        <div className="flex items-center justify-end gap-1.5 flex-1 max-lg:basis-full lg:min-w-max">
+        <div className="flex items-center justify-end gap-1.5 max-sm:gap-1 flex-1 max-lg:basis-full max-lg:flex-wrap lg:min-w-max">
           <button
             ref={dictionaryButtonRef}
             type="button"
@@ -1112,12 +1112,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             }}
             title={viewMode === 'single' ? 'Switch to continuous scroll' : 'Switch to single page view'}
             aria-label={viewMode === 'single' ? 'Switch to continuous scroll' : 'Switch to single page view'}
-            className="hidden sm:flex h-8 w-8 rounded-lg items-center justify-center text-ink-muted hover:text-ink hover:bg-washi transition-colors cursor-pointer shrink-0"
+            className="flex h-8 w-8 rounded-lg items-center justify-center text-ink-muted hover:text-ink hover:bg-washi transition-colors cursor-pointer shrink-0"
           >
             {viewMode === 'single' ? <Rows3 className="w-4 h-4" /> : <Square className="w-4 h-4" />}
           </button>
 
-          <div className="hidden md:flex items-center gap-0.5 bg-washi border border-border-warm rounded-lg px-1 py-0.5 shrink-0">
+          <div className="flex items-center gap-0.5 bg-washi border border-border-warm rounded-lg px-1 py-0.5 shrink-0">
             <button
               type="button"
               onClick={() => zoomBy(-0.15)}
@@ -1171,7 +1171,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             onClick={() => void exportCurrentPagePng()}
             title="Export this annotated page as PNG"
             aria-label="Export page as PNG"
-            className="hidden sm:flex h-8 w-8 rounded-lg items-center justify-center text-ink-muted hover:text-ink hover:bg-washi transition-colors cursor-pointer shrink-0"
+            className="flex h-8 w-8 rounded-lg items-center justify-center text-ink-muted hover:text-ink hover:bg-washi transition-colors cursor-pointer shrink-0"
           >
             <FileDown className="w-4 h-4" />
           </button>

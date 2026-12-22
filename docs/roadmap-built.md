@@ -88,7 +88,6 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     saved while you type, and everything still waiting is saved when the tab is hidden or closed.
     - **Tests:** a stroke followed at once by a reload, a note typed without a pause, and the page
       reached just before closing.
-
   - **Corrected with N25, the same day:** on a real close, a note typed in the last third of a second
     and the page just scrolled to were still lost, because my test only imitated a close. What isn't
     saved yet is now left in `localStorage` and saved at the next start. The tests reload for real.
@@ -349,3 +348,16 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
       and eight hours of sleep.
 
 ## E. Lower priority for now
+
+### <a id="n11"></a>N11. Zoom and reading mode on phones and small tablets
+
+- N11. **Zoom and reading mode on phones and small tablets (S).** Added 21 December
+  2026. **Seen:** at phone width the zoom, reading mode and PNG buttons are hidden, and the page
+  also forbids pinch zoom, so there is no way to zoom.
+  - **Done when:** all three can be reached at 375 pixels wide, and a page can be enlarged.
+  - **Your answer (21 December 2026):** "Only on computer, but it would be useful to have it as a
+    phone app".
+  - ✅ **Built (21 December 2026, by Opus 5.6).** Zoom, reading mode and PNG are there at every
+    width, on a second or third row when it is narrow, and two fingers can enlarge the page.
+    - **Tests:** every button can be reached at 375 pixels wide, nothing sticks out, and zoom
+      enlarges the page. Not tried on a real phone.
