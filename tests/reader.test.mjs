@@ -64,6 +64,36 @@ test('a palm on the page neither draws nor spoils the pen stroke', async (t) => 
   assert.deepEqual((await ends())[1], [2, 0.2, 0.4]);
 });
 
+test('once a pen has been used a finger scrolls, and a button gives it back', async (t) => {
+  const page = await openApp(t, { height: 500 });
+  await page.addPdf(2);
+  await page.openBook();
+  const count = async () => (await page.stored('annotations')).reduce((sum, record) => sum + record.annotations.length, 0);
+  const saved = (wanted) => page.until(async (total) => (await testTools.stored('annotations')).reduce((sum, record) => sum + record.annotations.length, 0) === total, wanted);
+  const scrolled = () => page.run(() => document.querySelector('[data-page-scroller]').scrollTop);
+  const swipe = [['finger', 'down', 0.5, 0.4], ['finger', 'move', 0.5, 0.3], ['finger', 'up', 0.5, 0.3]];
+
+  await pointers(page, swipe);
+  await saved(1);
+  assert.equal(await page.run(() => Boolean(testTools.button('Draw with a finger'))), false, 'without a pen nothing changes');
+
+  await pointers(page, [['pen', 'down', 0.2, 0.2], ['pen', 'move', 0.4, 0.2], ['pen', 'up', 0.4, 0.2]]);
+  await saved(2);
+  await pointers(page, swipe);
+  assert.equal(await scrolled(), 0, 'right after the pen it is the writing hand');
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  await pointers(page, swipe);
+  const height = await page.run(() => document.querySelector('[data-page-number]').getBoundingClientRect().height);
+  assert.ok(Math.abs(await scrolled() - height * 0.1) < 2, 'it scrolls as far as the finger went');
+  assert.equal(await count(), 2);
+
+  await page.load();
+  await page.openBook();
+  await page.click('Draw with a finger');
+  await pointers(page, swipe);
+  await saved(3);
+});
+
 test('a big PDF is read in parts, and a file that cannot be read says so', async (t) => {
   const page = await openApp(t);
   const size = await page.run(() => {

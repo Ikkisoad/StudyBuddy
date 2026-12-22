@@ -31,7 +31,8 @@ import { loadRenshuuKey, storeRenshuuKey } from './lib/renshuuKey';
 import { addToStudyTime, studyDay } from './lib/studyTime';
 import { askToInstall, keepForOffline, watchInstallWay, type InstallWay } from './lib/installedApp';
 import { saveLeftWork } from './lib/unsaved';
-import type { BookTab, PdfMeta, StudyTimeRecord } from './types';
+import { checkStudyBackup } from './lib/backup';
+import type { BookTab, PdfMeta, StudyBackup, StudyTimeRecord } from './types';
 
 export const App: React.FC = () => {
   const [pdfs, setPdfs] = useState<PdfMeta[]>([]);
@@ -57,6 +58,7 @@ export const App: React.FC = () => {
   const [update, setUpdate] = useState<{ start: () => void } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const readerNavigation = useRef<ReaderNavigation>(null);
+  const studyTimeFailed = useRef(false);
   const activePdf = pdfs.find((pdf) => pdf.id === readerLocation?.pdfId);
   const homeworkGroups = useMemo(() => pdfs
     .filter((pdf) => pdf.homeworkPages?.length)
@@ -199,31 +201,29 @@ export const App: React.FC = () => {
     [libraryTab, showToast, tabs]
   );
 
-  const handleRenamePdf = useCallback(
-    async (id: string, title: string) => {
-      const updated = await updatePdfMeta(id, { title });
-      if (updated) {
-        setPdfs((prev) => prev.map((p) => (p.id === id ? { ...p, title: updated.title } : p)));
-      }
-    },
-    []
-  );
+  /** Saves a change, or says that it could not be saved. */
+  const attempt = useCallback(async (change: () => Promise<void>, failure: string) => {
+    try {
+      await change();
+    } catch (error) {
+      console.error(failure, error);
+      showToast(failure);
+    }
+  }, [showToast]);
 
-  const handleResetProgress = async (id: string) => {
+  const handleRenamePdf = useCallback((id: string, title: string) => attempt(async () => {
+    const updated = await updatePdfMeta(id, { title });
+    if (updated) setPdfs((prev) => prev.map((p) => (p.id === id ? { ...p, title: updated.title } : p)));
+  }, 'Could not save the new title.'), [attempt]);
+
+  const handleResetProgress = (id: string) => attempt(async () => {
     const updated = await updatePdfMeta(id, (book) => ({ lastPage: 1, maxPageReached: 1, lastOpenedAt: book.addedAt }));
     if (!updated) return;
     setPdfs((prev) => prev.map((pdf) => pdf.id === id ? updated : pdf));
     showToast(`“${updated.title}” is back at page 1. Its notes, bookmarks and homework are kept.`);
-  };
+  }, 'Could not reset the progress.');
 
-  const changeTabs = async (change: () => Promise<void>) => {
-    try {
-      await change();
-    } catch (error) {
-      console.error('Failed to save the tabs', error);
-      showToast('Could not save your tabs.');
-    }
-  };
+  const changeTabs = (change: () => Promise<void>) => attempt(change, 'Could not save your tabs.');
 
   const addTab = (name: string) => changeTabs(async () => {
     const existing = tabs.find((tab) => tab.name === name);
@@ -264,15 +264,12 @@ export const App: React.FC = () => {
     if (updated) setPdfs((prev) => prev.map((pdf) => pdf.id === pdfId ? updated : pdf));
   });
 
-  const handleDeletePdf = useCallback(
-    async (id: string) => {
-      await deletePdf(id);
-      setPdfs((prev) => prev.filter((p) => p.id !== id));
-      setReaderLocation((current) => current?.pdfId === id ? null : current);
-      showToast('Removed book from library.');
-    },
-    [showToast]
-  );
+  const handleDeletePdf = useCallback((id: string) => attempt(async () => {
+    await deletePdf(id);
+    setPdfs((prev) => prev.filter((p) => p.id !== id));
+    setReaderLocation((current) => current?.pdfId === id ? null : current);
+    showToast('Removed book from library.');
+  }, 'Could not remove the book.'), [attempt, showToast]);
 
   const handleMetaUpdated = useCallback((updated: PdfMeta) => {
     setPdfs((prev) => prev.map((p) => p.id === updated.id
@@ -282,9 +279,16 @@ export const App: React.FC = () => {
 
   const keepStudyTime = useCallback((pdfId: string, ms: number) => {
     const day = studyDay(new Date());
-    setStudyTime((records) => addToStudyTime(records, day, pdfId, ms));
-    saveStudyTime(day, pdfId, ms).catch((error) => console.error('Failed to save the study time', error));
-  }, []);
+    saveStudyTime(day, pdfId, ms).then(() => {
+      studyTimeFailed.current = false;
+      setStudyTime((records) => addToStudyTime(records, day, pdfId, ms));
+    }, (error) => {
+      console.error('Failed to save the study time', error);
+      // It is saved every few seconds: say it once.
+      if (!studyTimeFailed.current) showToast('Could not save your study time.');
+      studyTimeFailed.current = true;
+    });
+  }, [showToast]);
 
   const openHomework = () => {
     setHomeworkReaction(null);
@@ -346,7 +350,8 @@ export const App: React.FC = () => {
   const handleExportBackup = useCallback(async () => {
     try {
       const backup = await exportStudyBackup();
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const text = JSON.stringify(backup, null, 2);
+      const blob = new Blob([text], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       const dateStr = new Date().toISOString().slice(0, 10);
@@ -354,7 +359,13 @@ export const App: React.FC = () => {
       a.download = `studybuddy-backup-${dateStr}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast('Backup exported.');
+      try {
+        checkStudyBackup(JSON.parse(text));
+        showToast('Backup exported.');
+      } catch (error) {
+        console.error('The backup would not restore', error);
+        showToast('The backup was exported, but StudyBuddy could not restore it as it is. Keep your older backups too.');
+      }
     } catch (err) {
       console.error('Export failed', err);
       showToast('Failed to export backup.');
@@ -363,9 +374,16 @@ export const App: React.FC = () => {
 
   const handleImportBackup = useCallback(
     async (file: File) => {
+      let backup: StudyBackup;
       try {
-        const text = await file.text();
-        const result = await importStudyBackup(JSON.parse(text));
+        backup = checkStudyBackup(JSON.parse(await file.text()));
+      } catch (err) {
+        console.error('Not a usable backup', err);
+        showToast('This backup file is damaged or isn’t from StudyBuddy. Nothing was changed.');
+        return;
+      }
+      try {
+        const result = await importStudyBackup(backup);
         await refreshLibrary();
         showToast(
           `Restored ${result.books} ${result.books === 1 ? 'book' : 'books'} and ${result.pages} annotated ${result.pages === 1 ? 'page' : 'pages'}.` +
@@ -373,7 +391,7 @@ export const App: React.FC = () => {
         );
       } catch (err) {
         console.error('Backup restore failed', err);
-        showToast('This backup file is damaged or isn’t from StudyBuddy. Nothing was changed.');
+        showToast('The backup is fine, but it could not be saved in this browser. Nothing was changed.');
       }
     },
     [refreshLibrary, showToast]

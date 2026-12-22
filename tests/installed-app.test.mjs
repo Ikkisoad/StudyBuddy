@@ -121,6 +121,19 @@ test('a new version waits for “Update”, keeps unsaved writing, and fetches o
   });
 });
 
+test('“Update” also works on the first visit, before the worker runs the page', async (t) => {
+  const site = await host(t, 'first-visit');
+  const page = await openApp(t, { url: site.url });
+  await keptForOffline(page);
+  assert.equal(await page.run(() => Boolean(navigator.serviceWorker.controller)), false);
+  const index = join(site.folder, 'index.html');
+  writeFileSync(index, readFileSync(index, 'utf8').replace(/<title>.*<\/title>/, '<title>Version two</title>'));
+  writeServiceWorker(site.folder);
+  await page.run(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
+  await page.click('Update');
+  await page.until(() => document.title === 'Version two' && !testTools.button('Update'));
+});
+
 test('a phone is told how to add the app, once', async (t) => {
   const site = await host(t, 'install');
   const page = await openApp(t, { url: site.url, width: 375, height: 740, userAgent: IPHONE });

@@ -16,6 +16,7 @@ import {
   MousePointer2,
   PanelLeft,
   PanelRight,
+  Pointer,
   PenLine,
   Redo2,
   Rows3,
@@ -32,6 +33,7 @@ import {
   getAllAnnotationsForPdf,
   getDocumentFile,
   saveAnnotations,
+  saveUnsavedWork,
   updatePdfMeta,
 } from '../lib/db';
 import {
@@ -41,15 +43,39 @@ import {
   PEN_WIDTHS,
   renderAnnotationsToCanvas,
 } from '../lib/ink';
+import { holdBook } from '../lib/bookLock';
 import { openImageDocument } from '../lib/imageDocument';
 import { MAX_READER_ZOOM, MIN_READER_ZOOM, type ReaderZoom } from '../lib/readerZoom';
 import type { ReadingDocument } from '../lib/readingDocument';
 import { selectionInside } from '../lib/selection';
-import { leaveUnsaved } from '../lib/unsaved';
+import { leaveUnsaved, saveLeftWork } from '../lib/unsaved';
 import { DictionarySidebar, type DictionaryLookup } from './DictionarySidebar';
 import { EditableTitle } from './EditableTitle';
 import { PdfPageSurface } from './PdfPageSurface';
 import { ReaderSidebar } from './ReaderSidebar';
+
+const FINGER_KEY = 'studybuddy.reader.finger';
+
+/** What a finger does on the page. It draws until a pen is used here; after that it scrolls, unless changed. */
+function useFinger() {
+  const [finger, setFinger] = useState<'draws' | 'scrolls' | null>(() => {
+    try {
+      const saved = window.localStorage.getItem(FINGER_KEY);
+      return saved === 'draws' || saved === 'scrolls' ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+  const change = (next: 'draws' | 'scrolls') => {
+    setFinger(next);
+    try {
+      window.localStorage.setItem(FINGER_KEY, next);
+    } catch {
+      // Kept for this reader session.
+    }
+  };
+  return [finger, change] as const;
+}
 
 export interface HomeworkPageRequest {
   page: number;
@@ -195,6 +221,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [viewportSize, setViewportSize] = useState({ width: 900, height: 700 });
   const [confirmClearPage, setConfirmClearPage] = useState(false);
   const [spacePanning, setSpacePanning] = useState(false);
+  const [finger, setFinger] = useFinger();
+  const [openElsewhere, setOpenElsewhere] = useState(false);
   const [renderedRange, setRenderedRange] = useState({ start: 1, end: 1 });
 
   // Refs
@@ -233,6 +261,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setSaveState('saving');
     try {
       const annotatedPages = await saveAnnotations(pdf.id, entries);
+      if (!annotatedPages) {
+        pendingSavesRef.current.clear();
+        setSaveState('idle');
+        onNotify('This book was removed from your library in another tab, so nothing more can be saved in it.');
+        return;
+      }
       for (const [page, saved] of entries) {
         if (pendingSavesRef.current.get(page) === saved) pendingSavesRef.current.delete(page);
       }
@@ -263,11 +297,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
       const doWrite = async () => {
         pendingMetaWriteRef.current = null;
-        const res = await updatePdfMeta(pdf.id, {
-          lastPage: clamped,
-          maxPageReached: nextMax,
-          lastOpenedAt: now,
-        });
+        let res: PdfMeta | undefined;
+        try {
+          res = await updatePdfMeta(pdf.id, { lastPage: clamped, maxPageReached: nextMax, lastOpenedAt: now });
+        } catch (error) {
+          // Closing the page tries once more.
+          console.error('Failed to save the page position', error);
+          return;
+        }
         if (unsavedProgressRef.current === now) unsavedProgressRef.current = null;
         if (res) {
           latestMetaRef.current = res;
@@ -327,6 +364,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   useEffect(() => {
     let active = true;
     let loadedDocument: ReadingDocument | null = null;
+    let problem = 'StudyBuddy could not read this book from your library. Reload the page and try again.';
+    const lock = new AbortController();
 
     setLoading(true);
     setLoadError(null);
@@ -334,6 +373,19 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
     (async () => {
       try {
+        await holdBook(pdf.id, lock.signal, () => setOpenElsewhere(true));
+        if (!active) return;
+        setOpenElsewhere(false);
+        // Another tab may have had it open until now: start from what is saved, not from what the library showed.
+        await saveLeftWork(saveUnsavedWork);
+        const fresh = await updatePdfMeta(pdf.id, {});
+        if (!active) return;
+        if (fresh) {
+          latestMetaRef.current = fresh;
+          setBookmarks(fresh.bookmarks ?? []);
+          if (!handledHomeworkRequest.current) initialPageRef.current = fresh.lastPage || 1;
+        }
+
         const [data, savedAnnotations] = await Promise.all([
           getDocumentFile(pdf.id),
           getAllAnnotationsForPdf(pdf.id),
@@ -346,9 +398,16 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           return;
         }
 
-        const doc = data instanceof Blob
-          ? await import('../lib/pdf').then((pdf) => pdf.loadPdfDocument(data))
-          : openImageDocument(data);
+        let doc: ReadingDocument;
+        if (data instanceof Blob) {
+          problem = 'A part of StudyBuddy could not be loaded. Check that StudyBuddy is still running, then reload the page.';
+          const { loadPdfDocument } = await import('../lib/pdf');
+          problem = 'Unable to open this PDF. It may be corrupted or password-protected.';
+          doc = await loadPdfDocument(data);
+        } else {
+          problem = 'Unable to open these pages.';
+          doc = openImageDocument(data);
+        }
         if (!active) {
           await doc.destroy?.();
           return;
@@ -391,9 +450,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       } catch (err) {
         console.error('Failed to open book', err);
         if (active) {
-          setLoadError(hasImagePages
-            ? 'Unable to open these pages.'
-            : 'Unable to open this PDF. It may be corrupted or password-protected.');
+          setLoadError(problem);
           setLoading(false);
         }
       }
@@ -401,7 +458,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
     return () => {
       active = false;
-      void flushSaves();
+      void flushSaves().finally(() => lock.abort());
       if (metaSaveTimerRef.current) {
         window.clearTimeout(metaSaveTimerRef.current);
       }
@@ -645,20 +702,28 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     const next = isCurrentBookmarked
       ? bookmarks.filter((p) => p !== currentPage)
       : [...bookmarks, currentPage].sort((a, b) => a - b);
-    setBookmarks(next);
-    const updated = await updatePdfMeta(pdf.id, { bookmarks: next });
-    if (updated) {
+    try {
+      const updated = await updatePdfMeta(pdf.id, { bookmarks: next });
+      if (!updated) return;
+      setBookmarks(next);
       latestMetaRef.current = updated;
       onMetaUpdated(updated);
+    } catch (error) {
+      console.error('Failed to save the bookmark', error);
+      onNotify('Could not save the bookmark.');
     }
   };
 
   // Rename the book from the reader toolbar.
   const handleRename = async (nextTitle: string) => {
-    const updated = await updatePdfMeta(pdf.id, { title: nextTitle });
-    if (updated) {
+    try {
+      const updated = await updatePdfMeta(pdf.id, { title: nextTitle });
+      if (!updated) return;
       latestMetaRef.current = updated;
       onMetaUpdated(updated);
+    } catch (error) {
+      console.error('Failed to rename the book', error);
+      onNotify('Could not save the new title.');
     }
   };
 
@@ -901,7 +966,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const surfaceTools = {
     annotationsVisible, tool, penColor, penWidth, highlighterColor, highlighterWidth,
     textColor, textFontSize, spacePanning, onAnnotationsChange: handleAnnotationsChange,
-    onLookupWord: lookUpSelection,
+    onLookupWord: lookUpSelection, fingerScrolls: finger === 'scrolls', onPenUsed: () => { if (!finger) setFinger('scrolls'); },
   };
 
   const toggleAnswers = () => {
@@ -1331,6 +1396,20 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
         {/* History, Visibility & Clear */}
         <div className="flex items-center gap-1 shrink-0">
+          {finger && (
+            <button
+              type="button"
+              aria-pressed={finger === 'draws'}
+              onClick={() => setFinger(finger === 'draws' ? 'scrolls' : 'draws')}
+              title={finger === 'draws' ? 'A finger draws (click to make it scroll)' : 'A finger scrolls (click to draw with it)'}
+              aria-label="Draw with a finger"
+              className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                finger === 'draws' ? 'bg-hanko/12 text-hanko' : 'text-ink-muted hover:text-ink hover:bg-paper'
+              }`}
+            >
+              <Pointer className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setAnnotationsVisible((v) => !v)}
@@ -1418,6 +1497,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
         <div
           ref={scrollContainerRef}
+          data-page-scroller
           onScroll={handleDeskScroll}
           onPointerDown={handleDeskPointerDown}
           onPointerMove={handleDeskPointerMove}
@@ -1428,7 +1508,18 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             spacePanning ? 'cursor-grab active:cursor-grabbing' : ''
           }`}
         >
-          {loading ? (
+          {loading && openElsewhere ? (
+            <div role="status" className="m-auto max-w-md bg-paper border border-border-warm rounded-2xl p-8 text-center card-shadow">
+              <p className="text-sm text-ink mb-4">This book is open in another StudyBuddy tab. Close it there and it opens here, with everything you wrote.</p>
+              <button
+                type="button"
+                onClick={handleBackClick}
+                className="px-4 py-2 rounded-lg bg-hanko text-[#0a0a0a] text-sm font-semibold hover:bg-hanko-dark cursor-pointer"
+              >
+                Back to Library
+              </button>
+            </div>
+          ) : loading ? (
             <div className="m-auto flex flex-col items-center gap-3 text-ink-muted">
               <div className="w-6 h-6 rounded-full border-2 border-border-strong border-t-hanko animate-spin" />
               <span className="text-sm">Opening page {pdf.lastPage}…</span>
@@ -1547,7 +1638,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div ref={answerScrollRef} className="min-h-0 flex-1 overflow-auto flex flex-col items-center p-3 sm:p-4">
+            <div ref={answerScrollRef} data-page-scroller className="min-h-0 flex-1 overflow-auto flex flex-col items-center p-3 sm:p-4">
               <PdfPageSurface
                 key={answerPage}
                 pageNumber={currentPage}

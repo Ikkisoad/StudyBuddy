@@ -37,6 +37,9 @@ interface PdfPageSurfaceProps {
   textColor: string;
   textFontSize: number;
   spacePanning: boolean;
+  /** With a pen in use, a finger on the page scrolls it instead of drawing or erasing. */
+  fingerScrolls: boolean;
+  onPenUsed: () => void;
   onAnnotationsChange: (page: AnnotationPage, next: Annotation[], recordHistory?: boolean) => void;
   onLookupWord: (word: string) => void;
   onActivePageInteract?: (pageNumber: number) => void;
@@ -58,6 +61,9 @@ function getRenderedNoteSelection(surface: HTMLElement | null) {
   return text ? { id, text } : null;
 }
 
+/** How long after the pen a touch still counts as the writing hand. */
+const PALM_REST_MS = 500;
+
 export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   pageDocument,
   pageNumber,
@@ -73,6 +79,8 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   textColor,
   textFontSize,
   spacePanning,
+  fingerScrolls,
+  onPenUsed,
   onAnnotationsChange,
   onLookupWord,
   onActivePageInteract,
@@ -106,6 +114,11 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   const activeStrokeRef = useRef<StrokeAnnotation | null>(null);
   /** The one pointer that is drawing or erasing. Other touches, such as a palm, are ignored. */
   const activePointerRef = useRef<{ id: number; type: string } | null>(null);
+  /** The finger that is scrolling, where it started, and what it scrolls. */
+  const fingerPanRef = useRef<{
+    id: number; x: number; y: number; left: number; top: number; moving: boolean; scroller: HTMLElement;
+  } | null>(null);
+  const lastPenAtRef = useRef(-Infinity);
   const erasingRef = useRef(false);
   const workingAnnotationsRef = useRef<Annotation[]>(annotations);
   const erasedDuringDragRef = useRef(false);
@@ -273,6 +286,21 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0 || spacePanning) return;
+    if (e.pointerType === 'pen') {
+      fingerPanRef.current = null;
+      lastPenAtRef.current = e.timeStamp;
+      onPenUsed();
+    } else if (e.pointerType === 'touch' && fingerScrolls && tool !== 'text') {
+      // A touch while the pen is down, or right after it, is the writing hand.
+      const scroller = containerRef.current?.closest<HTMLElement>('[data-page-scroller]');
+      if (!scroller || fingerPanRef.current || activePointerRef.current || e.timeStamp - lastPenAtRef.current < PALM_REST_MS) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      fingerPanRef.current = {
+        id: e.pointerId, x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, moving: false, scroller,
+      };
+      return;
+    }
     if (activePointerRef.current) {
       // A palm often lands before the pen: the pen takes over and the palm's stroke is dropped.
       if (e.pointerType !== 'pen' || activePointerRef.current.type === 'pen') return;
@@ -339,6 +367,15 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'pen') lastPenAtRef.current = e.timeStamp;
+    const pan = fingerPanRef.current;
+    if (pan?.id === e.pointerId) {
+      const dx = e.clientX - pan.x;
+      const dy = e.clientY - pan.y;
+      pan.moving ||= Math.hypot(dx, dy) > 8;
+      if (pan.moving) pan.scroller.scrollTo(pan.left - dx, pan.top - dy);
+      return;
+    }
     if (e.pointerId !== activePointerRef.current?.id) return;
     if (erasingRef.current) {
       e.preventDefault();
@@ -374,6 +411,8 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   };
 
   const finishPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'pen') lastPenAtRef.current = e.timeStamp;
+    if (fingerPanRef.current?.id === e.pointerId) fingerPanRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
@@ -639,16 +678,20 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
                 {/* Floating note controls */}
                 <div
                   className={`flex items-center justify-between gap-1 absolute rounded-md px-1 py-0.5 bg-[#0a0a0a] border border-hanko/60 shadow-md transition-opacity ${
-                    (isEditing || selectedWord) && spaceAboveNote < 24 ? 'top-full' : '-top-6'
+                    (isEditing || selectedWord) && spaceAboveNote < 24 ? 'top-full' : 'bottom-full -mb-px'
                   } ${
                     (isEditing || selectedWord) && alignControlsRight ? 'right-0' : 'left-0'
                   } ${
-                    isEditing || selectedWord ? 'opacity-100' : 'opacity-0 group-hover/note:opacity-100'
+                    isEditing || selectedWord
+                      ? 'opacity-100'
+                      // While they can't be seen they can't be pressed: a stroke may start there.
+                      : 'opacity-0 pointer-events-none group-hover/note:opacity-100 group-hover/note:pointer-events-auto group-has-[:focus-visible]/note:opacity-100 group-has-[:focus-visible]/note:pointer-events-auto'
                   }`}
                 >
                   <button
                   type="button"
                   title="Drag to move note"
+                  aria-label="Move note"
                   onPointerDown={(e) => {
                       e.stopPropagation();
                       e.preventDefault();
@@ -661,15 +704,16 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
                         anchor: note.anchor,
                       });
                     }}
-                    className="text-ink-subtle hover:text-ink cursor-grab active:cursor-grabbing p-0.5"
+                    className="touch-none text-ink-subtle hover:text-ink cursor-grab active:cursor-grabbing p-0.5"
                   >
                     <GripHorizontal className="w-3 h-3" />
                   </button>
                   <button
                     type="button"
                     title="Delete note"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
+                    aria-label="Delete note"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
                       e.stopPropagation();
                       deleteNote(note.id);
                     }}
@@ -739,12 +783,21 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
                 ) : (
                   <div
                     data-note-text-id={note.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Edit note: ${note.text}`}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      e.preventDefault();
+                      setNoteSelection(null);
+                      setEditingNoteId(note.id);
+                    }}
                     style={{
                       fontSize: `${fontSizePx}px`,
                       lineHeight: NOTE_LINE_HEIGHT,
                       color: note.color,
                     }}
-                    className="whitespace-pre-wrap break-words font-medium select-text"
+                    className="whitespace-pre-wrap break-words font-medium select-text rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hanko"
                   >
                     {note.text}
                   </div>

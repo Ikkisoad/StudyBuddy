@@ -71,6 +71,8 @@ function openDB(): Promise<IDBDatabase> {
         dbPromise = null;
         notify('reload');
       };
+      // The browser itself may close it, a phone in the background for one: the next use opens it again.
+      db.onclose = () => { dbPromise = null; };
       notify(null);
       resolve(db);
     };
@@ -261,10 +263,11 @@ export async function getAllAnnotationsForPdf(pdfId: string): Promise<Map<Annota
   return map;
 }
 
+/** Returns the pages that have marks, or null when the book is no longer in the library. */
 export async function saveAnnotations(
   pdfId: string,
   changes: ReadonlyMap<AnnotationPage, Annotation[]>
-): Promise<number[]> {
+): Promise<number[] | null> {
   const db = await openDB();
   const tx = db.transaction([STORE_ANNOTATIONS, STORE_PDFS], 'readwrite');
   const annStore = tx.objectStore(STORE_ANNOTATIONS);
@@ -272,7 +275,7 @@ export async function saveAnnotations(
   const meta = await reqToPromise(pdfStore.get(pdfId) as IDBRequest<PdfMeta | undefined>);
   if (!meta) {
     await txDone(tx);
-    return [];
+    return null;
   }
 
   const changedPages = new Set<number>();

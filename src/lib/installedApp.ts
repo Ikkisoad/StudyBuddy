@@ -66,7 +66,15 @@ export function keepForOffline(onUpdateReady: (update: () => void) => void): () 
     if (signal.aborted) return;
     const offer = () => {
       const { waiting } = registration;
-      if (waiting && registration.active) onUpdateReady(() => waiting.postMessage('update'));
+      if (waiting && registration.active) onUpdateReady(() => {
+        // A first visit isn't run by the worker yet, so nothing would tell this page to reload.
+        if (!serviceWorker.controller) {
+          waiting.addEventListener('statechange', () => {
+            if (waiting.state === 'activated') window.location.reload();
+          }, { signal });
+        }
+        waiting.postMessage('update');
+      });
     };
     const follow = () => registration.installing?.addEventListener('statechange', offer, { signal });
     offer();

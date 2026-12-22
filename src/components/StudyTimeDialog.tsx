@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { Clock, X } from 'lucide-react';
 import { formatStudyDuration, studyDay, studyWeek, totalStudyTime } from '../lib/studyTime';
 import type { PdfMeta, StudyTimeRecord } from '../types';
@@ -17,7 +17,8 @@ export function currentStudyWeek(now: Date): Date[] {
 
 export function StudyTimeDialog({ records, pdfs, onDismiss }: StudyTimeDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Closed before React takes it off the page, so the focus goes back to where it was.
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     dialog?.showModal();
     return () => dialog?.close();

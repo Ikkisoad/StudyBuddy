@@ -1,6 +1,7 @@
 // Runs every test: `npm test`, or `npm test -- backup` for the files whose name has "backup".
 // Starts its own Vite server and a headless Chrome or Edge with an empty, temporary profile,
 // so nothing here can reach the real library. No outside address can be reached either.
+// STUDYBUDDY_TEST_JOBS=1 runs one file at a time, for a busy PC.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -66,7 +67,7 @@ try {
     STUDYBUDDY_TEST_URL: server.resolvedUrls.local[0],
     STUDYBUDDY_TEST_BROWSER: address,
   };
-  const tests = spawn(process.execPath, ['--test', '--test-concurrency=4', '--test-timeout=120000', ...files], { stdio: 'inherit', env });
+  const tests = spawn(process.execPath, ['--test', `--test-concurrency=${process.env.STUDYBUDDY_TEST_JOBS ?? 4}`, '--test-timeout=120000', ...files], { stdio: 'inherit', env });
   exitCode = await new Promise((resolve) => tests.on('exit', (code) => resolve(code ?? 1)));
 } catch (error) {
   console.error(error);

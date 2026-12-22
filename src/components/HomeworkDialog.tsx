@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { type FormEvent, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, ClipboardList, Plus, X } from 'lucide-react';
 import { parseHomeworkPages, type HomeworkChange, type HomeworkReaction } from '../lib/homework';
 import type { PdfMeta } from '../types';
@@ -28,7 +28,8 @@ export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovan
   const done = groups.reduce((count, pdf) => count + (pdf.homeworkPages?.filter((item) => item.done).length ?? 0), 0);
   const complete = total > 0 && done === total;
 
-  useEffect(() => {
+  // Closed before React takes it off the page, so the focus goes back to where it was.
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     dialog.showModal();

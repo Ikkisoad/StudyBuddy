@@ -30,9 +30,14 @@ async function readPngSize(file: Blob, path: string) {
   return { width: header.getUint32(16), height: header.getUint32(20) };
 }
 
+async function isPng(file: Blob): Promise<boolean> {
+  const start = new DataView(await file.slice(0, 4).arrayBuffer());
+  return start.byteLength === 4 && start.getUint32(0) === 0x89504e47;
+}
+
 async function readImageSize(file: Blob, path: string) {
   const start = new TextDecoder('latin1').decode(await file.slice(0, 12).arrayBuffer());
-  const error = new Error(`"${path}" is not a valid JPEG or WebP page.`);
+  const error = new Error(`"${path}" is not a valid PNG, JPEG or WebP page.`);
   if (!start.startsWith('\xff\xd8\xff') && !/^RIFF.{4}WEBP/s.test(start)) throw error;
 
   // Use the browser's intrinsic dimensions so EXIF-rotated pages have the right aspect ratio.
@@ -63,7 +68,8 @@ export async function prepareImagePages(files: ImageFile[], name: string) {
   for (const { path, read } of sorted) {
     try {
       const file = await read();
-      const size = /\.png$/i.test(path) ? await readPngSize(file, path) : await readImageSize(file, path);
+      // By what is in the file: pages saved with the wrong ending are common.
+      const size = await isPng(file) ? await readPngSize(file, path) : await readImageSize(file, path);
       const page = { image: file, ...size };
       // The first page that can be drawn is the cover.
       thumbnailDataUrl ??= await renderPageThumbnail(openImageDocument([page]), 1, 320);
