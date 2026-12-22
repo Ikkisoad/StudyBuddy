@@ -42,8 +42,10 @@ reported. Anything that touches stored data ships with a test, whatever its size
 The queue at a glance, in its order.
 
 **Tier A**
+- N28 (M) - What a review of the code found (parked on `parked/n27-n28`, tests still to pass)
 
 **Tier B**
+- N27 (S) - Once a pen is used, a finger scrolls (parked on `parked/n27-n28`, tests still to pass)
 
 **Tier C**
 
@@ -65,6 +67,9 @@ request for tabs (N23), CBZ (N24) and kept study time (N25) are new features, in
 StudyBuddy only on the computer, so N11 moved to E, next to the phone app (N26). The fonts stay as
 they are, and a book still counts as Done at its last page.
 
+**Added 22 December 2026:** N27, from Claude's choice on N7's question, for you to review, and N28,
+from a review of all the code by a second reader.
+
 #### A. Top priority: performance, bugs and broken controls
 - N1. First automated tests. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n1)).
 - N2. A backup restores into a new browser or a re-added book. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n2)).
@@ -74,6 +79,22 @@ they are, and a book still counts as Done at its last page.
 - N6. Continuous scroll stops using gigabytes on long PDFs. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n6)).
 - N7. A palm or second finger doesn't spoil a pen stroke. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n7)).
 - N8. Books open from the keyboard. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n8)).
+- <a id="n28"></a>N28. **What a review of the code found (M).** Added 22 December 2026. **Read** in the code by an
+  independent reviewer, and checked again before fixing.
+  - Two tabs on one book undid each other's notes, without a word.
+  - A pen stroke that began just above a text note could press its hidden bin and delete the note.
+  - A PDF with no pages made every later backup impossible to restore.
+  - Some failed saves said nothing, and a full disk was reported as a damaged backup.
+  - Notes could not be opened or deleted from the keyboard.
+  - **Written, not finished (22 December 2026):** the fixes and their tests are on the branch
+    `parked/n27-n28`, together with N27, and pass the typecheck only. Stopped because the PC was too
+    busy to test.
+  - **Still to pass:** all tests and the build. `backup` ran with 6 of 7 passing: "a backup restores
+    after the book was removed and added again" ran out of time, perhaps only from the load, so check
+    that one first. `safety` (new), `reader`, `library`, `keyboard`, `lookup`, `scroll`,
+    `small-screen`, `study-time` and `installed-app` have not finished once.
+    `STUDYBUDDY_TEST_JOBS=1` runs one file at a time.
+  - Drafts of the Built notes are on the branch, in `docs/n27-n28-draft-notes.md`.
 
 #### B. Small improvements
 - N9. Ask the browser to keep the library. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n9)).
@@ -87,6 +108,12 @@ they are, and a book still counts as Done at its last page.
 - N19. The Renshuu key isn't kept as plain text. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n19)).
 - N20. Reset a book's progress. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n20)).
 - N21. Credits. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n21)).
+- <a id="n27"></a>N27. **Once a pen is used, a finger scrolls (S).** Added 22 December 2026, from N7's question,
+  which you haven't answered yet: this is Claude's choice.
+  - With the pen, highlighter or eraser chosen, a finger scrolls the page. Before a pen is ever
+    used, a finger draws as now, and a button gives drawing back to it.
+  - **Written, not finished (22 December 2026):** on the branch `parked/n27-n28`, with N28. Its test
+    in `reader` still has to pass.
 
 #### C. Bigger improvements
 - N18. Big PDFs open with less memory. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n18)).
@@ -106,6 +133,29 @@ Bugs and gaps found while building something else, not fixed on the way.
 
 - The Renshuu lookup has not been tried against the real service: whether it accepts calls from a
   browser page is for you to check with your key.
+- With the pen, a stroke can't begin on top of a text note on a PDF page: the note takes the press.
+  On an answer sheet it can. Drawing on both would mean moving notes only with the other tools.
+- Pressing **Update** in the installed app reloads its other windows too, so a book being added in
+  one of them would have to be added again.
+- On a very slow connection the installed app may stay blank while Google's fonts are waited for.
+- Once N28 is in: after a note is finished from the keyboard, the focus isn't on it any more.
 
 ## Later
 Ideas outside the queue, not to be started until you say so.
+
+**Proposed by Claude, 22 December 2026:** what I think would improve StudyBuddy most, best first.
+Say which you want and each becomes an item. None needs a new package.
+
+- **Backups that make themselves (M).** The library lives in one browser, and today nothing reminds
+  you to export. You would pick a folder once, and StudyBuddy would keep a dated backup there after
+  each day you study. Only Chrome and Edge can write to a folder; elsewhere it would show how long
+  ago the last export was.
+- **Your own word list (M).** Words you look up are gone when the panel closes. Keep them with the
+  book and page they came from, jump back to that page, and export the list as a file.
+- **Manga reads right to left (S for the keys, M with two pages).** A setting per book: the left
+  arrow goes forward, and on a wide screen two pages can stand side by side.
+- **Find text (M).** Search inside a PDF, and through the notes you typed in every book. Scans and
+  manga have no text to find, only your notes.
+- **A PDF's own table of contents (S).** Textbooks often have one; it would be a list in the reader's
+  sidebar, next to the thumbnails.
+- **Homework with a date (S).** An optional due date per page, sorted by it, with what is late first.
