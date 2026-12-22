@@ -19,7 +19,7 @@ type DocumentData = Blob | ImagePage[];
 
 interface DocumentFileRecord {
   id: string;
-  /** PDFs added before version 1.2 are an ArrayBuffer until they are next opened. */
+  /** PDFs added before version 1.1.1 are an ArrayBuffer until they are next opened. */
   data: DocumentData | ArrayBuffer;
 }
 

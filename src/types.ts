@@ -124,8 +124,8 @@ export interface StudyBackup {
   exportedAt: number;
   pdfs: Array<Omit<PdfMeta, 'thumbnailDataUrl'>>;
   annotations: PageAnnotationsRecord[];
-  /** Missing in backups from before version 1.4 */
+  /** Missing in backups from before version 1.3 */
   tabs?: BookTab[];
-  /** Missing in backups from before version 1.6 */
+  /** Missing in backups from before version 1.5 */
   studyTime?: StudyTimeRecord[];
 }
