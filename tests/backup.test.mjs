@@ -4,8 +4,7 @@ import test from 'node:test';
 import { checkStudyBackup, findSameFile } from '../src/lib/backup.ts';
 import { openApp } from './app.mjs';
 
-const toast = (page, words) => page.until((text) => document.querySelector('[role=status][aria-live]')?.innerText.includes(text) &&
-  document.querySelector('[role=status][aria-live]').innerText, words);
+const toast = (page, words) => page.until((text) => document.querySelector('[role=status][aria-live]')?.innerText.includes(text), words);
 
 const restoreFile = (page, content) => page.run((text) => testTools.choose(
   document.querySelector('input[accept*="json"]'), [new File([text], 'backup.json', { type: 'application/json' })],

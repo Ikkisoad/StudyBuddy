@@ -121,14 +121,17 @@ export async function openApp(t, { width = 1280, height = 900 } = {}) {
       if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
       return result.value;
     },
-    /** Waits until a function in the page returns something, and returns it. */
+    /** Waits until a function in the page returns something true. */
     async until(fn, ...args) {
-      const deadline = Date.now() + 30_000;
+      const deadline = Date.now() + 20_000;
       while (true) {
         let failure;
         try {
-          const value = await page.run(fn, ...args);
-          if (value) return value;
+          const { result, exceptionDetails } = await send('Runtime.evaluate', {
+            expression: `(async () => Boolean(await (${fn})(...${JSON.stringify(args)})))()`, awaitPromise: true, returnByValue: true,
+          });
+          if (result.value === true) return;
+          failure = exceptionDetails && new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
         } catch (error) {
           failure = error;
         }

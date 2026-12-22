@@ -208,6 +208,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const pendingSavesRef = useRef(new Map<AnnotationPage, Annotation[]>());
   const saveTimerRef = useRef<number | null>(null);
   const metaSaveTimerRef = useRef<number | null>(null);
+  const pendingMetaWriteRef = useRef<(() => Promise<void>) | null>(null);
   const latestMetaRef = useRef<PdfMeta>(pdf);
   const programmaticScrollRef = useRef(false);
   const didInitialScrollRef = useRef(false);
@@ -257,6 +258,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       latestMetaRef.current = updatedLocal;
 
       const doWrite = async () => {
+        pendingMetaWriteRef.current = null;
         const res = await updatePdfMeta(pdf.id, {
           lastPage: clamped,
           maxPageReached: nextMax,
@@ -275,6 +277,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       if (immediate) {
         void doWrite();
       } else {
+        pendingMetaWriteRef.current = doWrite;
         metaSaveTimerRef.current = window.setTimeout(() => {
           metaSaveTimerRef.current = null;
           void doWrite();
@@ -283,6 +286,27 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     },
     [onMetaUpdated, pdf.id]
   );
+
+  // Don't leave the last changes waiting when the tab is hidden or closed.
+  useEffect(() => {
+    const saveNow = () => {
+      if (metaSaveTimerRef.current) {
+        window.clearTimeout(metaSaveTimerRef.current);
+        metaSaveTimerRef.current = null;
+      }
+      void pendingMetaWriteRef.current?.();
+      void flushSaves();
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) saveNow();
+    };
+    window.addEventListener('pagehide', saveNow);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', saveNow);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [flushSaves]);
 
   // Load pages and saved annotations.
   useEffect(() => {
@@ -533,7 +557,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   }, [viewMode, currentPage, pageCount, persistCurrentPage]);
 
   const applyAnnotations = useCallback(
-    (page: AnnotationPage, next: Annotation[]) => {
+    (page: AnnotationPage, next: Annotation[], finished = true) => {
       const updated = new Map(annotationsRef.current);
       if (next.length === 0) updated.delete(page);
       else updated.set(page, next);
@@ -542,12 +566,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
       pendingSavesRef.current.set(page, next);
       setSaveState('saving');
-      if (saveTimerRef.current) {
-        window.clearTimeout(saveTimerRef.current);
-      }
-      saveTimerRef.current = window.setTimeout(() => {
-        void flushSaves();
-      }, 300);
+      // A finished change is saved at once. Typing, dragging and erasing are saved as they go.
+      if (finished) void flushSaves();
+      else saveTimerRef.current ??= window.setTimeout(() => void flushSaves(), 300);
     },
     [flushSaves]
   );
@@ -568,7 +589,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           historyRef.current.set(page, history);
         }
       }
-      applyAnnotations(page, next);
+      applyAnnotations(page, next, recordHistory);
     },
     [applyAnnotations]
   );
@@ -674,6 +695,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         redo();
         return;
       }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === 'Space') {
         if (e.target instanceof HTMLElement && e.target.closest('button, a')) return;
         e.preventDefault();
@@ -1395,7 +1417,6 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   pageNumber={currentPage}
                   displayWidth={displayWidth}
                   aspectRatio={currentAspect}
-                  shouldRender
                   annotations={annotationsByPage.get(currentPage) ?? EMPTY_ANNOTATIONS}
                   {...surfaceTools}
                   onAspectRatioKnown={handleAspectRatioKnown}
@@ -1432,7 +1453,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   const inWindow =
                     pageNum >= renderedRange.start && pageNum <= renderedRange.end;
                   const aspect = pageAspects[pageNum - 1] ?? currentAspect;
-                  if (isImageFolder && !inWindow) {
+                  // Only pages near the screen get canvases: a whole book of them needs gigabytes.
+                  if (!inWindow) {
                     return (
                       <div
                         key={pageNum}
@@ -1449,7 +1471,6 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       pageNumber={pageNum}
                       displayWidth={displayWidth}
                       aspectRatio={aspect}
-                      shouldRender={inWindow}
                       annotations={annotationsByPage.get(pageNum) ?? EMPTY_ANNOTATIONS}
                       {...surfaceTools}
                       onActivePageInteract={(p) => {

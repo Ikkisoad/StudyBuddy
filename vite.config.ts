@@ -8,7 +8,9 @@ export default defineConfig({
     exclude: ['pdfjs-dist'],
   },
   server: {
+    // The browser keeps the library under this exact address, so never start on another port.
     port: 5173,
+    strictPort: true,
     open: false,
   },
 });

@@ -1,0 +1,65 @@
+// Drawing and saving in the reader.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { openApp } from './app.mjs';
+
+const strokes = async (page) => (await page.stored('annotations')).flatMap(({ annotations }) => annotations);
+
+test('a stroke followed at once by a reload is kept', async (t) => {
+  const page = await openApp(t);
+  await page.addPdf(2);
+  await page.openBook();
+  await page.draw([[0.2, 0.3], [0.3, 0.35], [0.4, 0.3]]);
+  await page.load();
+  assert.equal((await strokes(page)).length, 1);
+});
+
+test('a note is saved while it is still being typed', async (t) => {
+  const page = await openApp(t);
+  await page.addPdf(2);
+  await page.openBook();
+  await page.key('t');
+  await page.draw([[0.3, 0.3]]);
+  await page.until(() => document.activeElement?.tagName === 'TEXTAREA');
+  // Keys never pause for as long as the save delay.
+  const saved = await page.run(async () => {
+    const box = document.activeElement;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+    for (let count = 0; count < 12; count += 1) {
+      setValue.call(box, box.value + '字');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return (await testTools.stored('annotations'))[0]?.annotations[0].text;
+  });
+  assert.match(saved ?? '', /字{3,}/);
+});
+
+/** Sends raw pointer events, since a pen and a palm can't be sent together through real input. */
+const pointers = (page, events) => page.run((list) => {
+  const canvas = [...document.querySelectorAll('canvas')].find((item) => item.className.includes('pointer-events-auto'));
+  canvas.setPointerCapture = () => {};
+  const box = canvas.getBoundingClientRect();
+  for (const [who, type, x, y] of list) {
+    canvas.dispatchEvent(new PointerEvent(`pointer${type}`, {
+      bubbles: true, cancelable: true, pointerId: who === 'pen' ? 7 : 8, pointerType: who === 'pen' ? 'pen' : 'touch',
+      button: type === 'move' ? -1 : 0, buttons: type === 'up' ? 0 : 1, pressure: 0.5,
+      clientX: box.left + x * box.width, clientY: box.top + y * box.height,
+    }));
+  }
+}, events);
+
+test('a palm on the page neither draws nor spoils the pen stroke', async (t) => {
+  const page = await openApp(t);
+  await page.addPdf(2);
+  await page.openBook();
+  const ends = async () => (await strokes(page)).map(({ points }) => [points.length, points[0].x, points.at(-1).x].map((value) => +value.toFixed(2)));
+  await pointers(page, [['pen', 'down', 0.2, 0.5], ['pen', 'move', 0.3, 0.5], ['palm', 'down', 0.8, 0.9], ['palm', 'move', 0.82, 0.9],
+    ['pen', 'move', 0.4, 0.5], ['palm', 'up', 0.82, 0.9], ['pen', 'move', 0.5, 0.5], ['pen', 'up', 0.5, 0.5]]);
+  await page.until(async () => (await testTools.stored('annotations')).length === 1);
+  assert.deepEqual(await ends(), [[4, 0.2, 0.5]]);
+  await pointers(page, [['palm', 'down', 0.8, 0.9], ['palm', 'move', 0.82, 0.9], ['pen', 'down', 0.2, 0.6], ['pen', 'move', 0.4, 0.6],
+    ['palm', 'up', 0.82, 0.9], ['pen', 'up', 0.4, 0.6]]);
+  await page.until(async () => (await testTools.stored('annotations'))[0].annotations.length === 2);
+  assert.deepEqual((await ends())[1], [2, 0.2, 0.4]);
+});

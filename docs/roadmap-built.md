@@ -61,7 +61,85 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     backup stays on the marks list. As you asked, restoring still puts back what the backup holds.
     - **Tests:** a damaged, a cut-off and an empty file each leave the library exactly as it was.
 
+### <a id="n4"></a>N4. The library never seems to vanish because the port was taken
+
+- N4. **The library never seems to vanish because the port was taken (S).** Added 21
+  December 2026. **Read:** when another project is already using port 5173, Vite quietly starts
+  StudyBuddy on 5174. The browser keeps each address's data apart, so the library looks empty, and
+  books added there are stranded when the port is free again.
+  - Refuse to start on another port (`strictPort`), and have `start-studybuddy.bat` say in plain
+    words what to close. The port itself stays 5173: changing it would hide today's library.
+  - **Done when:** starting it with 5173 taken shows that message and opens nothing.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** StudyBuddy only ever starts on
+    `http://localhost:5173`. If something else is using that address, the start window says so, says
+    what to close, and that your library is safe.
+    - **Tests:** the server refuses to move to another port. The start window's message was tried
+      with the port taken.
+
+### <a id="n5"></a>N5. The last stroke is kept when the page closes
+
+- N5. **The last stroke is kept when the page closes (S).** Added 21 December 2026.
+  **Seen:** a stroke drawn just before a reload was lost. Saving waits for 0.3 seconds without a
+  change, so a note typed without a pause also stays unsaved until the pause.
+  - Save a stroke as soon as the pen lifts, save long typing every so often, and save when the tab
+    is hidden or closed.
+  - **Done when:** a stroke followed at once by a reload is still there.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** Each stroke is saved as the pen lifts. Notes are
+    saved while you type, and everything still waiting is saved when the tab is hidden or closed.
+    - **Tests:** a stroke followed at once by a reload, a note typed without a pause, and the page
+      reached just before closing.
+
+### <a id="n6"></a>N6. Continuous scroll stops using gigabytes on long PDFs
+
+- N6. **Continuous scroll stops using gigabytes on long PDFs (M).** Added 21
+  December 2026. **Seen:** a 200-page PDF used 8 MB of canvas in single-page mode and 1,085 MB
+  (601 canvases) in continuous mode, on a normal-density screen; a sharper one multiplies that.
+  Every page gets its ink layers at once, even far off screen. Image folders already avoid this.
+  - Give PDFs the same empty placeholders for pages out of view.
+  - **Done when:** the same 200 pages stay under 100 MB however far you scroll, and notes, page
+    tracking and PNG export still work.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** Only the pages near the screen are drawn in
+    continuous scroll, for PDFs as for image folders.
+    - **The numbers:** at most 73 MB of canvas on 200 pages, down from 1,085 MB.
+    - **Tests:** the size while jumping through 200 pages, the page number, and ink that comes back.
+    - **Try by hand:** scroll fast through a heavy scan. A page can show white for a moment before
+      it is drawn.
+
+### <a id="n7"></a>N7. A palm or second finger doesn't spoil a pen stroke
+
+- N7. **A palm or second finger doesn't spoil a pen stroke (S).** Added 21 December
+  2026. **Seen, with simulated touches:** a touch during a pen stroke threw away the stroke and
+  drew a line between the palm and the pen. To be confirmed on a real tablet.
+  - Follow only the pointer that began the stroke, and ignore touches while a pen is down.
+  - **Done when:** a pen stroke with a palm on the glass is saved whole, and nothing else is.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** Only the pointer that began a stroke draws it. A pen
+    takes over from a palm that landed first, and that palm leaves no mark.
+    - **Tests:** a palm landing during and before a pen stroke, with simulated touches. Not tried on
+      a real tablet.
+    - **For you to decide:** a finger alone still draws. See the question.
+
+### <a id="n8"></a>N8. Books open from the keyboard
+
+- N8. **Books open from the keyboard (S).** Added 21 December 2026. **Seen:** Tab
+  reaches a book's rename and remove buttons but never the book, so it can only be opened with a
+  mouse or a touch.
+  - **Done when:** Tab reaches each book in the grid and the list, shows where the focus is, and
+    Enter opens it.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** Tab reaches each book's cover in the grid and the
+    list, with a yellow outline, and Enter opens it.
+    - **Tests:** both views, with real key presses.
+
 ## B. Small improvements
+
+### <a id="n12"></a>N12. Ctrl shortcuts don't switch tools
+
+- N12. **Ctrl shortcuts don't switch tools (S).** Added 21 December 2026.
+  **Seen:** Ctrl+E picks the eraser. **Read:** Ctrl+P (print), Ctrl+V and Ctrl+H do the same with
+  their letters.
+  - **Done when:** the letters switch tools only when pressed alone.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** Letters pick a tool only without Ctrl, Alt or Cmd.
+    Ctrl+Z and Ctrl+Y still undo and redo.
+    - **Tests:** Ctrl+E and Ctrl+M leave the pen chosen; E, P and Ctrl+Z work.
 
 ## C. Bigger improvements
 

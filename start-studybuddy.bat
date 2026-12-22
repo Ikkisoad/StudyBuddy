@@ -22,6 +22,18 @@ if not exist "node_modules" (
     )
 )
 
+netstat -ano | findstr /r /c:":5173 .*LISTENING" >nul
+if not errorlevel 1 (
+    echo StudyBuddy can't start: something is already using its address, http://localhost:5173
+    echo.
+    echo If StudyBuddy is open in another window, just use that address in your browser.
+    echo Otherwise close the other program ^(often another project's server^) and start again.
+    echo.
+    echo Your library is safe. It only shows at that address.
+    pause
+    exit /b 1
+)
+
 echo Starting StudyBuddy...
 echo Your browser will open automatically. Press Ctrl+C to stop the server.
 echo.

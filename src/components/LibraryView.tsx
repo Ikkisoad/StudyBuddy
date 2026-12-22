@@ -52,6 +52,11 @@ interface LibraryViewProps {
   onImportBackup: (file: File) => void;
 }
 
+function openLabel(pdf: PdfMeta): string {
+  if (pdf.needsFile) return `Add the file for ${pdf.title} again`;
+  return `Open ${pdf.title}, page ${pdf.lastPage} of ${pdf.pageCount}`;
+}
+
 export const LibraryView: React.FC<LibraryViewProps> = ({
   pdfs,
   tab,
@@ -563,11 +568,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       className="group/card bg-paper rounded-2xl border border-border-warm hover:border-border-strong card-shadow hover:card-shadow-hover transition-all duration-200 overflow-hidden flex flex-col cursor-pointer"
                     >
                       {/* Thumbnail Cover */}
-                      <div className="relative aspect-[4/4.6] bg-desk/70 border-b border-border-warm/80 overflow-hidden flex items-center justify-center p-4">
+                      <button
+                        type="button"
+                        aria-label={openLabel(pdf)}
+                        onClick={(e) => { e.stopPropagation(); openBook(pdf); }}
+                        className="relative aspect-[4/4.6] bg-desk/70 border-b border-border-warm/80 overflow-hidden flex items-center justify-center p-4 cursor-pointer focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-hanko"
+                      >
                         {pdf.thumbnailDataUrl ? (
                           <img
                             src={pdf.thumbnailDataUrl}
-                            alt={`Cover of ${pdf.title}`}
+                            alt=""
                             className="w-full h-full object-contain rounded-[4px] bg-white shadow-sm group-hover/card:scale-[1.02] transition-transform duration-300"
                           />
                         ) : (
@@ -624,13 +634,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         )}
 
                         {/* Hover resume overlay */}
-                        <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/80 via-black/35 to-transparent opacity-0 group-hover/card:opacity-100 transition-opacity duration-200 flex justify-center">
+                        <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/80 via-black/35 to-transparent opacity-0 group-hover/card:opacity-100 group-has-focus-visible/card:opacity-100 transition-opacity duration-200 flex justify-center">
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-hanko text-[#0a0a0a] text-xs font-semibold shadow-md">
                             <BookOpen className="w-3.5 h-3.5" />
                             {pdf.needsFile ? 'Add the file again' : hasStarted ? `Resume page ${pdf.lastPage}` : 'Start reading'}
                           </span>
                         </div>
-                      </div>
+                      </button>
 
                       {/* Thin Progress Bar */}
                       <div className="h-[3px] w-full bg-desk/70">
@@ -719,7 +729,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       onClick={() => openBook(pdf)}
                       className="group/card flex items-center gap-4 px-4 py-3 hover:bg-washi/70 transition-colors cursor-pointer"
                     >
-                      <div className="w-11 h-14 rounded-md bg-desk/70 border border-border-warm overflow-hidden shrink-0 flex items-center justify-center">
+                      <button
+                        type="button"
+                        aria-label={openLabel(pdf)}
+                        onClick={(e) => { e.stopPropagation(); openBook(pdf); }}
+                        className="w-11 h-14 rounded-md bg-desk/70 border border-border-warm overflow-hidden shrink-0 flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hanko"
+                      >
                         {pdf.thumbnailDataUrl ? (
                           <img
                             src={pdf.thumbnailDataUrl}
@@ -729,7 +744,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         ) : (
                           <FileText className="w-5 h-5 text-ink-subtle" />
                         )}
-                      </div>
+                      </button>
 
                       <div className="flex-1 min-w-0">
                         <EditableTitle

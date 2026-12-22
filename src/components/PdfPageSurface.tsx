@@ -24,8 +24,6 @@ interface PdfPageSurfaceProps {
   displayWidth: number;
   /** Natural page aspect ratio (height / width) */
   aspectRatio: number;
-  /** Whether to render page content in the continuous scroll window. */
-  shouldRender?: boolean;
   annotations: Annotation[];
   annotationsVisible: boolean;
   tool: ToolType;
@@ -62,7 +60,6 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   pageNumber,
   displayWidth,
   aspectRatio,
-  shouldRender = true,
   annotations,
   annotationsVisible,
   tool,
@@ -103,6 +100,8 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
 
   // Active stroke drawing refs (kept in refs for 60–120fps zero-react-overhead drawing)
   const activeStrokeRef = useRef<StrokeAnnotation | null>(null);
+  /** The one pointer that is drawing or erasing. Other touches, such as a palm, are ignored. */
+  const activePointerRef = useRef<{ id: number; type: string } | null>(null);
   const erasingRef = useRef(false);
   const workingAnnotationsRef = useRef<Annotation[]>(annotations);
   const erasedDuringDragRef = useRef(false);
@@ -124,7 +123,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
 
   // Render the page beneath the annotation layers.
   useEffect(() => {
-    if (!pageDocument || !shouldRender) return;
+    if (!pageDocument) return;
     const canvas = pageCanvasRef.current;
     if (!canvas) return;
 
@@ -200,7 +199,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
         }
       }
     };
-  }, [pageDocument, pageNumber, displayWidth, dpr, shouldRender, retryToken, aspectRatio, onAspectRatioKnown]);
+  }, [pageDocument, pageNumber, displayWidth, dpr, retryToken, aspectRatio, onAspectRatioKnown]);
 
   // Size & repaint committed annotations canvas
   useEffect(() => {
@@ -270,6 +269,11 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0 || spacePanning) return;
+    if (activePointerRef.current) {
+      // A palm often lands before the pen: the pen takes over and the palm's stroke is dropped.
+      if (e.pointerType !== 'pen' || activePointerRef.current.type === 'pen') return;
+      activeStrokeRef.current = null;
+    }
     onActivePageInteract?.(pageNumber);
 
     if (tool === 'text') {
@@ -302,6 +306,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
       if (!annotationsVisible) return;
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
+      activePointerRef.current = { id: e.pointerId, type: e.pointerType };
       erasingRef.current = true;
       erasedDuringDragRef.current = false;
       eraseAtPoint(getNormalizedPoint(e));
@@ -312,6 +317,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
       if (!annotationsVisible) return;
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
+      activePointerRef.current = { id: e.pointerId, type: e.pointerType };
       const pt = getNormalizedPoint(e);
       const stroke: StrokeAnnotation = {
         id: createId(),
@@ -329,6 +335,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerId !== activePointerRef.current?.id) return;
     if (erasingRef.current) {
       e.preventDefault();
       eraseAtPoint(getNormalizedPoint(e));
@@ -366,6 +373,8 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+    if (e.pointerId !== activePointerRef.current?.id) return;
+    activePointerRef.current = null;
 
     if (erasingRef.current) {
       erasingRef.current = false;

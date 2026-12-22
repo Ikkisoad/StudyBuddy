@@ -42,16 +42,10 @@ reported. Anything that touches stored data ships with a test, whatever its size
 The queue at a glance, in its order.
 
 **Tier A**
-- N4 (S) - the library never seems to vanish because the port was taken
-- N5 (S) - the last stroke is kept when the page closes
-- N6 (M) - continuous scroll stops using gigabytes on long PDFs
-- N7 (S) - a palm or second finger doesn't spoil a pen stroke
-- N8 (S) - books open from the keyboard
 
 **Tier B**
 - N9 (S) - ask the browser to keep the library
 - N10 (S) - safe ground for database changes
-- N12 (S) - Ctrl shortcuts don't switch tools
 - N13 (S) - one bad image doesn't stop a whole folder
 - N14 (S) - exported PNGs wrap notes like the screen does
 - N15 (S) - contrast and screen reader names
@@ -92,36 +86,11 @@ they are, and a book still counts as Done at its last page.
 - N1. First automated tests. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n1)).
 - N2. A backup restores into a new browser or a re-added book. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n2)).
 - N3. A damaged backup changes nothing. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n3)).
-- <a id="n4"></a>N4. **The library never seems to vanish because the port was taken (S).** Added 21
-  December 2026. **Read:** when another project is already using port 5173, Vite quietly starts
-  StudyBuddy on 5174. The browser keeps each address's data apart, so the library looks empty, and
-  books added there are stranded when the port is free again.
-  - Refuse to start on another port (`strictPort`), and have `start-studybuddy.bat` say in plain
-    words what to close. The port itself stays 5173: changing it would hide today's library.
-  - **Done when:** starting it with 5173 taken shows that message and opens nothing.
-- <a id="n5"></a>N5. **The last stroke is kept when the page closes (S).** Added 21 December 2026.
-  **Seen:** a stroke drawn just before a reload was lost. Saving waits for 0.3 seconds without a
-  change, so a note typed without a pause also stays unsaved until the pause.
-  - Save a stroke as soon as the pen lifts, save long typing every so often, and save when the tab
-    is hidden or closed.
-  - **Done when:** a stroke followed at once by a reload is still there.
-- <a id="n6"></a>N6. **Continuous scroll stops using gigabytes on long PDFs (M).** Added 21
-  December 2026. **Seen:** a 200-page PDF used 8 MB of canvas in single-page mode and 1,085 MB
-  (601 canvases) in continuous mode, on a normal-density screen; a sharper one multiplies that.
-  Every page gets its ink layers at once, even far off screen. Image folders already avoid this.
-  - Give PDFs the same empty placeholders for pages out of view.
-  - **Done when:** the same 200 pages stay under 100 MB however far you scroll, and notes, page
-    tracking and PNG export still work.
-- <a id="n7"></a>N7. **A palm or second finger doesn't spoil a pen stroke (S).** Added 21 December
-  2026. **Seen, with simulated touches:** a touch during a pen stroke threw away the stroke and
-  drew a line between the palm and the pen. To be confirmed on a real tablet.
-  - Follow only the pointer that began the stroke, and ignore touches while a pen is down.
-  - **Done when:** a pen stroke with a palm on the glass is saved whole, and nothing else is.
-- <a id="n8"></a>N8. **Books open from the keyboard (S).** Added 21 December 2026. **Seen:** Tab
-  reaches a book's rename and remove buttons but never the book, so it can only be opened with a
-  mouse or a touch.
-  - **Done when:** Tab reaches each book in the grid and the list, shows where the focus is, and
-    Enter opens it.
+- N4. The library never seems to vanish because the port was taken. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n4)).
+- N5. The last stroke is kept when the page closes. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n5)).
+- N6. Continuous scroll stops using gigabytes on long PDFs. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n6)).
+- N7. A palm or second finger doesn't spoil a pen stroke. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n7)).
+- N8. Books open from the keyboard. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n8)).
 
 #### B. Small improvements
 - <a id="n9"></a>N9. **Ask the browser to keep the library (S).** Added 21 December 2026.
@@ -132,10 +101,7 @@ they are, and a book still counts as Done at its last page.
   tabs a first one would wait forever. After N1.
   - **Done when:** a test upgrades a version 1 library with nothing lost, and an older tab is told
     to reload.
-- <a id="n12"></a>N12. **Ctrl shortcuts don't switch tools (S).** Added 21 December 2026.
-  **Seen:** Ctrl+E picks the eraser. **Read:** Ctrl+P (print), Ctrl+V and Ctrl+H do the same with
-  their letters.
-  - **Done when:** the letters switch tools only when pressed alone.
+- N12. Ctrl shortcuts don't switch tools. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n12)).
 - <a id="n13"></a>N13. **One bad image doesn't stop a whole folder (S).** Added 21 December 2026.
   **Read:** a single unreadable page refuses the import, and so would the hidden `._` files that a
   Mac leaves in copied folders.
