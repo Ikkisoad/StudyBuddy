@@ -21,7 +21,7 @@ import {
 import type { DocumentImport } from './lib/documentImport';
 import { createId } from './lib/format';
 import type { HomeworkChange, HomeworkReaction } from './lib/homework';
-import { prepareImageFolder } from './lib/imageDocument';
+import { prepareImagePages } from './lib/imageDocument';
 import { readReaderZoom, storeReaderZoom, type ReaderZoom } from './lib/readerZoom';
 import { loadRenshuuKey, storeRenshuuKey } from './lib/renshuuKey';
 import type { BookTab, PdfMeta } from './types';
@@ -103,7 +103,7 @@ export const App: React.FC = () => {
     async (imports: DocumentImport[]) => {
       if (importInProgress.current) return;
       if (imports.length === 0) {
-        showToast('Choose a PDF or a folder of PNG or JPEG pages.');
+        showToast('Choose a PDF, a CBZ or a folder of PNG, JPEG or WebP pages.');
         return;
       }
 
@@ -126,7 +126,7 @@ export const App: React.FC = () => {
             const { data, skipped, ...info } = item.type === 'pdf'
               // PDF.js is most of the app's size, so it loads with the first PDF.
               ? { ...await import('./lib/pdf').then((pdf) => pdf.extractPdfImportInfo(item.file)), skipped: [] }
-              : await prepareImageFolder(await item.getFiles(), item.name);
+              : await prepareImagePages(await item.getFiles(), item.name);
             skippedPages.push(...skipped);
             const now = Date.now();
             const meta: PdfMeta = {

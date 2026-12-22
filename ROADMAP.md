@@ -48,7 +48,6 @@ The queue at a glance, in its order.
 **Tier C**
 
 **Tier D**
-- N24 (M) - CBZ manga files
 - N25 (M) - study time is kept
 
 **Tier E**
@@ -98,11 +97,7 @@ they are, and a book still counts as Done at its last page.
 #### D. New features (last)
 - N22. Look up words selected in a PDF. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n22)).
 - N23. Library tabs with your own names. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n23)).
-- <a id="n24"></a>N24. **CBZ manga files (M).** Added 21 December 2026, from your answer: "Add support
-  to CBZ files".
-  - A CBZ is a ZIP of page images. The browser can unpack it with no new package.
-  - **Done when:** a CBZ added by button or by drop opens like an image folder, with its pages in
-    order, and a broken or protected one gives a clear message.
+- N24. CBZ manga files. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n24)).
 - <a id="n25"></a>N25. **Study time is kept (M).** Added 21 December 2026, from your answer: "It should
   be kept".
   - Kept per day and per book, saved while the timer runs so a reload doesn't lose it, and part

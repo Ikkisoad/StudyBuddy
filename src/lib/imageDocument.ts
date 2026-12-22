@@ -2,8 +2,8 @@ import { renderPageThumbnail, type ReadingDocument } from './readingDocument';
 import { cleanFileNameToTitle } from './titleUtils';
 
 export interface ImageFile {
-  file: File;
   path: string;
+  read: () => Promise<Blob>;
 }
 
 export interface ImagePage {
@@ -16,10 +16,10 @@ const pageOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'ba
 
 /** Hidden files are left out: a Mac adds a "._" twin for each image it copies. */
 export function isImagePageFile(path: string): boolean {
-  return /\.(png|jpe?g)$/i.test(path) && !/(^|\/)(\.|__MACOSX\/)/.test(path);
+  return /\.(png|jpe?g|webp)$/i.test(path) && !/(^|\/)(\.|__MACOSX\/)/.test(path);
 }
 
-async function readPngSize(file: File, path: string) {
+async function readPngSize(file: Blob, path: string) {
   // Read the PNG signature and IHDR dimensions without decoding pixels.
   const header = new DataView(await file.slice(0, 24).arrayBuffer());
   if (header.byteLength < 24 || header.getUint32(0) !== 0x89504e47 ||
@@ -30,10 +30,10 @@ async function readPngSize(file: File, path: string) {
   return { width: header.getUint32(16), height: header.getUint32(20) };
 }
 
-async function readJpegSize(file: File, path: string) {
-  const signature = new Uint8Array(await file.slice(0, 3).arrayBuffer());
-  const error = new Error(`"${path}" is not a valid JPEG page.`);
-  if (signature[0] !== 0xff || signature[1] !== 0xd8 || signature[2] !== 0xff) throw error;
+async function readImageSize(file: Blob, path: string) {
+  const start = new TextDecoder('latin1').decode(await file.slice(0, 12).arrayBuffer());
+  const error = new Error(`"${path}" is not a valid JPEG or WebP page.`);
+  if (!start.startsWith('\xff\xd8\xff') && !/^RIFF.{4}WEBP/s.test(start)) throw error;
 
   // Use the browser's intrinsic dimensions so EXIF-rotated pages have the right aspect ratio.
   const url = URL.createObjectURL(file);
@@ -50,18 +50,20 @@ async function readJpegSize(file: File, path: string) {
   }
 }
 
-export async function prepareImageFolder(files: ImageFile[], folderName: string) {
+/** Reads the pages of a manga from a folder or a CBZ, whose name becomes its title. */
+export async function prepareImagePages(files: ImageFile[], name: string) {
   const sorted = files.filter(({ path }) => isImagePageFile(path)).sort((a, b) =>
     pageOrder.compare(a.path, b.path) || a.path.localeCompare(b.path),
   );
-  if (sorted.length === 0) throw new Error('The folder contains no PNG or JPEG pages.');
+  if (sorted.length === 0) throw new Error(`“${name}” has no PNG, JPEG or WebP pages.`);
 
   const pages: ImagePage[] = [];
   const skipped: string[] = [];
   let thumbnailDataUrl: string | undefined;
-  for (const { file, path } of sorted) {
+  for (const { path, read } of sorted) {
     try {
-      const size = /\.png$/i.test(path) ? await readPngSize(file, path) : await readJpegSize(file, path);
+      const file = await read();
+      const size = /\.png$/i.test(path) ? await readPngSize(file, path) : await readImageSize(file, path);
       const page = { image: file, ...size };
       // The first page that can be drawn is the cover.
       thumbnailDataUrl ??= await renderPageThumbnail(openImageDocument([page]), 1, 320);
@@ -72,12 +74,12 @@ export async function prepareImageFolder(files: ImageFile[], folderName: string)
       skipped.push(path);
     }
   }
-  if (pages.length === 0) throw new Error('None of the images in the folder could be read.');
+  if (pages.length === 0) throw new Error(`None of the images in “${name}” could be read.`);
 
   return {
     data: pages,
     skipped,
-    title: cleanFileNameToTitle(folderName),
+    title: cleanFileNameToTitle(name),
     pageCount: pages.length,
     fileSize: pages.reduce((total, { image }) => total + image.size, 0),
     thumbnailDataUrl,

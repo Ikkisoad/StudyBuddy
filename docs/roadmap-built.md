@@ -310,4 +310,20 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
       into another library.
     - **For you to decide:** a book is in one tab at a time. Say if you want it in several.
 
+### <a id="n24"></a>N24. CBZ manga files
+
+- N24. **CBZ manga files (M).** Added 21 December 2026, from your answer: "Add support
+  to CBZ files".
+  - A CBZ is a ZIP of page images. The browser can unpack it with no new package.
+  - **Done when:** a CBZ added by button or by drop opens like an image folder, with its pages in
+    order, and a broken or protected one gives a clear message.
+  - ✅ **Built (21 December 2026, by Opus 5.6).** Add a CBZ with **Add PDF or CBZ**, or drop it on
+    the library. Its pages are put in order, chapter folders included, and it opens like an image
+    folder. WebP pages work too, in folders as well, since many CBZs use them. No new package.
+    - A damaged or password-protected file, a RAR with a CBZ name and one with no images each say so.
+      A single bad page is left out and named.
+    - **Tests:** packed and unpacked files, Japanese names old and new, and every message. An archive
+      made by Windows was read back byte for byte.
+    - **Try by hand:** a few of your own. CBR files and archives over 4 GB aren't read.
+
 ## E. Lower priority for now

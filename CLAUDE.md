@@ -41,6 +41,7 @@ npm run build       # typecheck, then a production build into dist/
 | `src/components/HomeworkDialog.tsx`, `GeovannaCompanion.tsx` | Homework; the companion and study timer |
 | `src/lib/db.ts`, `backup.ts` | All of IndexedDB, plus backup and restore; the checks a backup must pass |
 | `src/lib/readingDocument.ts` | What the reader needs from a book. `pdf.ts` and `imageDocument.ts` provide it |
+| `src/lib/documentImport.ts`, `zip.ts` | What was picked or dropped, as books to add; reading a CBZ |
 | `src/lib/ink.ts` | Drawing and erasing strokes, and drawing notes for the PNG export |
 | `src/lib/homework.ts`, `studySession.ts`, `format.ts`, `titleUtils.ts` | Pure rules, with no browser needed |
 | `src/lib/renshuu.ts`, `renshuuKey.ts` | The Renshuu dictionary API; its encrypted key |
@@ -53,7 +54,7 @@ This is the part that can't be rebuilt. Be careful with it.
 
 - IndexedDB `studybuddy-japanese-pdf`, version 3: `pdfs` (titles, progress, bookmarks, homework,
   cover), `pdfFiles` (a `Blob` for a PDF, or an `ArrayBuffer` until an old one is next opened; a list
-  of image blobs for a folder) and
+  of image blobs for a folder or a CBZ) and
   `annotations` (one record per page, `<book>:<page>` or `<book>:answer:<page>`),
   `tabs` (the owner's own library tabs; a book's `tabId` says which one it is in) and `studyTime`.
 - Positions and widths of ink and notes are fractions of the page, never pixels.

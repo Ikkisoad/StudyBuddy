@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import type { BookTab, LibraryFilter, LibraryLayout, LibrarySort, PdfMeta } from '../types';
-import { droppedImports, folderImport, pdfImports, type DocumentImport } from '../lib/documentImport';
+import { droppedImports, fileImports, folderImport, type DocumentImport } from '../lib/documentImport';
 import {
   formatFileSize,
   formatRelativeTime,
@@ -207,7 +207,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const triggerFolderUpload = () => folderInputRef.current?.click();
   const openBook = (pdf: PdfMeta) => {
     if (!pdf.needsFile) onOpenPdf(pdf.id);
-    else if (!importing) (pdf.sourceType === 'images' ? triggerFolderUpload : triggerUpload)();
+    else if (!importing) (pdf.sourceType === 'images' && !/\.cbz$/i.test(pdf.fileName) ? triggerFolderUpload : triggerUpload)();
   };
 
   return (
@@ -222,12 +222,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept="application/pdf,.pdf"
+        accept="application/pdf,.pdf,.cbz"
         multiple
         className="hidden"
         onChange={(e) => {
           if (e.target.files && e.target.files.length > 0) {
-            onImport(pdfImports(e.target.files));
+            onImport(fileImports(e.target.files));
             e.target.value = '';
           }
         }}
@@ -266,7 +266,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <div className="w-14 h-14 mx-auto mb-4 rounded-xl bg-hanko/10 text-hanko flex items-center justify-center">
               <Upload className="w-7 h-7" />
             </div>
-            <h2 className="text-xl font-semibold text-ink">Drop PDFs or image folders</h2>
+            <h2 className="text-xl font-semibold text-ink">Drop PDFs, CBZs or image folders</h2>
           </div>
         </div>
       )}
@@ -352,12 +352,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               type="button"
               onClick={triggerUpload}
               disabled={importing}
-              aria-label="Add PDF"
-              title="Add PDF"
+              aria-label="Add PDF or CBZ"
+              title="Add PDF or CBZ"
               className="h-9 px-2.5 sm:px-4 rounded-lg bg-hanko hover:bg-hanko-dark active:scale-[0.99] text-[#0a0a0a] text-sm font-semibold inline-flex items-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-60"
             >
               <Plus className="w-4 h-4" />
-              <span className="hidden min-[480px]:inline">Add PDF</span>
+              <span className="hidden min-[480px]:inline">Add PDF or CBZ</span>
             </button>
             <button
               type="button"
@@ -404,7 +404,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 Your Japanese study shelf is empty
               </h2>
               <p className="text-sm text-ink-muted max-w-sm mx-auto mb-7 leading-relaxed">
-                Add a PDF or a folder of PNG or JPEG pages to start reading and taking notes.
+                Add a PDF, a CBZ or a folder of images to start reading and taking notes.
               </p>
               <div className="flex flex-wrap justify-center gap-2">
                 <button
@@ -414,7 +414,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-hanko hover:bg-hanko-dark text-[#0a0a0a] text-sm font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
                 >
                   <Upload className="w-4 h-4" />
-                  Choose PDF files
+                  Choose PDF or CBZ files
                 </button>
                 <button
                   type="button"

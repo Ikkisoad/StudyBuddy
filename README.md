@@ -1,10 +1,10 @@
 # StudyBuddy
 
-A local-first web app for studying Japanese with PDFs and manga folders. Read, write or highlight directly over pages, pick up exactly where you left off, and organize your library with editable titles.
+A local-first web app for studying Japanese with PDFs and manga. Read, write or highlight directly over pages, pick up exactly where you left off, and organize your library with editable titles.
 
 ## Features
 
-- **Library** — Add PDFs or choose **Add image folder** to import a manga. You can also drop a folder onto the library. PNG, JPG, and JPEG pages, including those in chapter subfolders, are sorted by name with numbers in order (1, 2, 10). Each book has an editable title, cover, reading progress, and annotation and bookmark counts.
+- **Library** — Add PDFs and CBZ manga, or choose **Add image folder**. You can also drop files and folders onto the library. PNG, JPEG and WebP pages, including those in chapter subfolders, are sorted by name with numbers in order (1, 2, 10). Each book has an editable title, cover, reading progress, and annotation and bookmark counts.
 - **Your Own Tabs** — Press **+** next to the library's tabs to make one, such as *Manga*, and choose it on a book's card. Books added while a tab is open go into it. Every book is also in **Library**, and removing a tab never removes its books.
 - **Automatic Last-Page Tracking** — Resume where you left off in single-page or continuous scroll mode.
 - **Page Annotations** — Use the pressure-sensitive **Pen**, translucent **Highlighter**, draggable **Text Notes** with Japanese IME support, and drag **Eraser**. Undo or redo changes per page and toggle ink visibility for self-testing.

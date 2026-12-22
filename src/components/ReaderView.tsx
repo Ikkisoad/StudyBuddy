@@ -154,7 +154,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   onNotify,
 }) => {
   const [pageDocument, setPageDocument] = useState<ReadingDocument | null>(null);
-  const isImageFolder = pdf.sourceType === 'images';
+  const hasImagePages = pdf.sourceType === 'images';
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -376,8 +376,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       } catch (err) {
         console.error('Failed to open book', err);
         if (active) {
-          setLoadError(isImageFolder
-            ? 'Unable to open this image folder.'
+          setLoadError(hasImagePages
+            ? 'Unable to open these pages.'
             : 'Unable to open this PDF. It may be corrupted or password-protected.');
           setLoading(false);
         }
@@ -1309,7 +1309,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
           {tool === 'select' && (
             <span className="text-xs text-ink-muted px-1">
-              {isImageFolder ? 'Select text in your notes' : 'Select text to copy kanji & phrases'} · Press <kbd className="px-1 py-0.5 rounded bg-paper border border-border-warm text-[10px]">P</kbd> to draw
+              {hasImagePages ? 'Select text in your notes' : 'Select text to copy kanji & phrases'} · Press <kbd className="px-1 py-0.5 rounded bg-paper border border-border-warm text-[10px]">P</kbd> to draw
             </span>
           )}
         </div>
