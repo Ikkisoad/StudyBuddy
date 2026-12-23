@@ -8,3 +8,5 @@ A screenshot, video or log sent with a request is a file in docs/requests/: keep
 its link in the roadmap item, and the file.
 Don't edit this file while it has changes not committed: the dashboard may be
 writing it.
+
+- **Sent 23 December 2026:** I tried searching for はきます、かぶります　and got no results, then I searched for かぶり and I got results but none of the mhad definitions available.
