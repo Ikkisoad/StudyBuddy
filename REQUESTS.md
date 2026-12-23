@@ -14,3 +14,4 @@ writing it.
 - **Sent 23 December 2026:** Would be interesting to see how much time I took to complete a homework
 - **Sent 23 December 2026:** Add a button to clear all done homework from the homework list
 - **Sent 23 December 2026:** When selecting from the homework list, the timer should automatically stop
+- **Sent 23 December 2026:** The time for Geo to ask for attention should be configurable
