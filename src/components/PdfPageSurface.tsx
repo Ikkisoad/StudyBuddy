@@ -19,6 +19,17 @@ import {
 import { clampViewportScale, type ReadingDocument } from '../lib/readingDocument';
 import { selectionInside } from '../lib/selection';
 
+/** The writing hand. Every surface shares it: a palm may rest on another page than the one the pen is on. */
+export interface Hand {
+  penAt: number;
+  /** The canvas the pen is drawing or erasing on. */
+  penOn: Element | null;
+  /** The finger that is scrolling, where it started, and what it scrolls. */
+  pan: {
+    id: number; x: number; y: number; left: number; top: number; moving: boolean; on: Element; scroller: HTMLElement;
+  } | null;
+}
+
 interface PdfPageSurfaceProps {
   /** Omit to draw on the blank answer sheet for this page. */
   pageDocument?: ReadingDocument;
@@ -37,6 +48,10 @@ interface PdfPageSurfaceProps {
   textColor: string;
   textFontSize: number;
   spacePanning: boolean;
+  /** With a pen in use, a finger on the page scrolls it instead of drawing or erasing. */
+  fingerScrolls: boolean;
+  onPenUsed: () => void;
+  handRef: React.RefObject<Hand>;
   onAnnotationsChange: (page: AnnotationPage, next: Annotation[], recordHistory?: boolean) => void;
   onLookupWord: (word: string) => void;
   onActivePageInteract?: (pageNumber: number) => void;
@@ -58,6 +73,9 @@ function getRenderedNoteSelection(surface: HTMLElement | null) {
   return text ? { id, text } : null;
 }
 
+/** How long after the pen a touch still counts as the writing hand. */
+const PALM_REST_MS = 500;
+
 export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   pageDocument,
   pageNumber,
@@ -73,6 +91,9 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   textColor,
   textFontSize,
   spacePanning,
+  fingerScrolls,
+  onPenUsed,
+  handRef,
   onAnnotationsChange,
   onLookupWord,
   onActivePageInteract,
@@ -273,6 +294,25 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0 || spacePanning) return;
+    const hand = handRef.current;
+    if (e.pointerType === 'pen') {
+      hand.pan = null;
+      hand.penAt = e.timeStamp;
+      onPenUsed();
+    } else if (e.pointerType === 'touch' && fingerScrolls && tool !== 'text') {
+      // A touch while the pen is down, or right after it, is the writing hand.
+      const scroller = containerRef.current?.closest<HTMLElement>('[data-page-scroller]');
+      // A surface that has left the screen holds nothing any more.
+      if (!scroller || hand.pan?.on.isConnected || hand.penOn?.isConnected || activePointerRef.current ||
+          e.timeStamp - hand.penAt < PALM_REST_MS) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      hand.pan = {
+        id: e.pointerId, x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop,
+        moving: false, on: e.currentTarget, scroller,
+      };
+      return;
+    }
     if (activePointerRef.current) {
       // A palm often lands before the pen: the pen takes over and the palm's stroke is dropped.
       if (e.pointerType !== 'pen' || activePointerRef.current.type === 'pen') return;
@@ -311,6 +351,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
       activePointerRef.current = { id: e.pointerId, type: e.pointerType };
+      if (e.pointerType === 'pen') hand.penOn = e.currentTarget;
       erasingRef.current = true;
       erasedDuringDragRef.current = false;
       eraseAtPoint(getNormalizedPoint(e));
@@ -322,6 +363,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
       activePointerRef.current = { id: e.pointerId, type: e.pointerType };
+      if (e.pointerType === 'pen') hand.penOn = e.currentTarget;
       const pt = getNormalizedPoint(e);
       const stroke: StrokeAnnotation = {
         id: createId(),
@@ -339,6 +381,15 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'pen') handRef.current.penAt = e.timeStamp;
+    const { pan } = handRef.current;
+    if (pan?.id === e.pointerId) {
+      const dx = e.clientX - pan.x;
+      const dy = e.clientY - pan.y;
+      pan.moving ||= Math.hypot(dx, dy) > 8;
+      if (pan.moving) pan.scroller.scrollTo(pan.left - dx, pan.top - dy);
+      return;
+    }
     if (e.pointerId !== activePointerRef.current?.id) return;
     if (erasingRef.current) {
       e.preventDefault();
@@ -374,6 +425,12 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   };
 
   const finishPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const hand = handRef.current;
+    if (e.pointerType === 'pen') {
+      hand.penAt = e.timeStamp;
+      hand.penOn = null;
+    }
+    if (hand.pan?.id === e.pointerId) hand.pan = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }

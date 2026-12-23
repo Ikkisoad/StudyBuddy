@@ -44,7 +44,6 @@ The queue at a glance, in its order.
 **Tier A**
 
 **Tier B**
-- N27 (S) - Once a pen is used, a finger scrolls (parked on `parked/n27-n28`, tests still to pass)
 
 **Tier C**
 
@@ -92,12 +91,7 @@ from a review of all the code by a second reader.
 - N19. The Renshuu key isn't kept as plain text. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n19)).
 - N20. Reset a book's progress. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n20)).
 - N21. Credits. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n21)).
-- <a id="n27"></a>N27. **Once a pen is used, a finger scrolls (S).** Added 22 December 2026, from N7's question,
-  which you haven't answered yet: this is Claude's choice.
-  - With the pen, highlighter or eraser chosen, a finger scrolls the page. Before a pen is ever
-    used, a finger draws as now, and a button gives drawing back to it.
-  - **Written, not finished (22 December 2026):** on the branch `parked/n27-n28`, with N28. Its test
-    in `reader` still has to pass.
+- N27. Once a pen is used, a finger scrolls. ✅ Built 23 December 2026 ([notes](docs/roadmap-built.md#n27)).
 
 #### C. Bigger improvements
 - N18. Big PDFs open with less memory. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n18)).

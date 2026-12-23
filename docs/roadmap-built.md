@@ -286,6 +286,27 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
   - ✅ **Built (21 December 2026, by Opus 5.6).** `CREDITS.md` lists Geovanna, the PDF.js files, the fonts, the
     packages and Renshuu.
 
+### <a id="n27"></a>N27. Once a pen is used, a finger scrolls
+
+- N27. **Once a pen is used, a finger scrolls (S).** Added 22 December 2026, from N7's question,
+  which you haven't answered yet: this is Claude's choice.
+  - With the pen, highlighter or eraser chosen, a finger scrolls the page. Before a pen is ever
+    used, a finger draws as now, and a button gives drawing back to it.
+  - ✅ **Built (23 December 2026).** Written by Opus 5.6 on 22 December; finished and tested by
+    Sonnet 5.6. After the first pen stroke, a finger scrolls the page with the pen, highlighter or
+    eraser chosen. **Draw with a finger** appears in the toolbar and is remembered. A touch while the
+    pen is down, or half a second after it, is taken for the writing hand and does nothing, whether
+    it lands on the same page, another one or the answer sheet. With the text tool a finger still
+    places a note.
+    - **Tests:** two in `reader`, with simulated pen and touches. All 75 tests pass. Also tried that
+      way in the browser, at desktop and phone width.
+    - **Not tried:** a real tablet or phone with a pen.
+    - **Known gaps:** the page doesn't glide on after a quick swipe, and on a narrow phone the button
+      is at the far end of the toolbar, which scrolls sideways.
+    - **Try by hand:** write with the pen, scroll with a finger, and rest your hand on the screen
+      while writing.
+    - **For you to decide:** the question under [N7](../QUESTIONS.md).
+
 ## C. Bigger improvements
 
 ### <a id="n18"></a>N18. Big PDFs open with less memory

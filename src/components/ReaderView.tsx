@@ -16,6 +16,7 @@ import {
   MousePointer2,
   PanelLeft,
   PanelRight,
+  Pointer,
   PenLine,
   Redo2,
   Rows3,
@@ -51,8 +52,31 @@ import { selectionInside } from '../lib/selection';
 import { leaveUnsaved, saveLeftWork } from '../lib/unsaved';
 import { DictionarySidebar, type DictionaryLookup } from './DictionarySidebar';
 import { EditableTitle } from './EditableTitle';
-import { PdfPageSurface } from './PdfPageSurface';
+import { PdfPageSurface, type Hand } from './PdfPageSurface';
 import { ReaderSidebar } from './ReaderSidebar';
+
+const FINGER_KEY = 'studybuddy.reader.finger';
+
+/** What a finger does on the page. It draws until a pen is used here; after that it scrolls, unless changed. */
+function useFinger() {
+  const [finger, setFinger] = useState<'draws' | 'scrolls' | null>(() => {
+    try {
+      const saved = window.localStorage.getItem(FINGER_KEY);
+      return saved === 'draws' || saved === 'scrolls' ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+  const change = (next: 'draws' | 'scrolls') => {
+    setFinger(next);
+    try {
+      window.localStorage.setItem(FINGER_KEY, next);
+    } catch {
+      // Kept for this reader session.
+    }
+  };
+  return [finger, change] as const;
+}
 
 export interface HomeworkPageRequest {
   page: number;
@@ -198,6 +222,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [viewportSize, setViewportSize] = useState({ width: 900, height: 700 });
   const [confirmClearPage, setConfirmClearPage] = useState(false);
   const [spacePanning, setSpacePanning] = useState(false);
+  const [finger, setFinger] = useFinger();
   const [openElsewhere, setOpenElsewhere] = useState(false);
   const [renderedRange, setRenderedRange] = useState({ start: 1, end: 1 });
 
@@ -205,6 +230,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const answerScrollRef = useRef<HTMLDivElement>(null);
   const answersButtonRef = useRef<HTMLButtonElement>(null);
+  const handRef = useRef<Hand>({ penAt: -Infinity, penOn: null, pan: null });
   const pageCanvasesRef = useRef<Map<number, HTMLCanvasElement>>(new Map());
   const annotationsRef = useRef(annotationsByPage);
   const historyRef = useRef(new Map<AnnotationPage, { past: Annotation[][]; future: Annotation[][] }>());
@@ -949,7 +975,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const surfaceTools = {
     annotationsVisible, tool, penColor, penWidth, highlighterColor, highlighterWidth,
     textColor, textFontSize, spacePanning, onAnnotationsChange: handleAnnotationsChange,
-    onLookupWord: lookUpSelection,
+    onLookupWord: lookUpSelection, fingerScrolls: finger === 'scrolls', onPenUsed: () => { if (!finger) setFinger('scrolls'); },
+    handRef,
   };
 
   const toggleAnswers = () => {
@@ -1380,6 +1407,20 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
         {/* History, Visibility & Clear */}
         <div className="flex items-center gap-1 shrink-0">
+          {finger && (
+            <button
+              type="button"
+              aria-pressed={finger === 'draws'}
+              onClick={() => setFinger(finger === 'draws' ? 'scrolls' : 'draws')}
+              title={finger === 'draws' ? 'A finger draws (click to make it scroll)' : 'A finger scrolls (click to draw with it)'}
+              aria-label="Draw with a finger"
+              className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                finger === 'draws' ? 'bg-hanko/12 text-hanko' : 'text-ink-muted hover:text-ink hover:bg-paper'
+              }`}
+            >
+              <Pointer className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setAnnotationsVisible((v) => !v)}
@@ -1467,6 +1508,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
         <div
           ref={scrollContainerRef}
+          data-page-scroller
           onScroll={handleDeskScroll}
           onPointerDown={handleDeskPointerDown}
           onPointerMove={handleDeskPointerMove}
@@ -1607,7 +1649,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div ref={answerScrollRef} className="min-h-0 flex-1 overflow-auto flex flex-col items-center p-3 sm:p-4">
+            <div ref={answerScrollRef} data-page-scroller className="min-h-0 flex-1 overflow-auto flex flex-col items-center p-3 sm:p-4">
               <PdfPageSurface
                 key={answerPage}
                 pageNumber={currentPage}
