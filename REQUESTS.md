@@ -12,3 +12,4 @@ writing it.
 - **Sent 23 December 2026:** I tried searching for はきます、かぶります　and got no results, then I searched for かぶり and I got results but none of the mhad definitions available.
 - **Sent 23 December 2026:** Also add google translate built in if possible
 - **Sent 23 December 2026:** Would be interesting to see how much time I took to complete a homework
+- **Sent 23 December 2026:** Add a button to clear all done homework from the homework list
