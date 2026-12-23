@@ -26,7 +26,7 @@ function isBook(value: unknown): value is BackupBook {
   return isRecord(value) &&
     typeof value.id === 'string' && value.id !== '' &&
     typeof value.title === 'string' && typeof value.fileName === 'string' &&
-    isNumber(value.fileSize) && isPage(value.pageCount) &&
+    isNumber(value.fileSize) && (value.pageCount === 0 || isPage(value.pageCount)) &&
     isPage(value.lastPage) && isOptional(value.maxPageReached, isPage) &&
     isNumber(value.addedAt) && isNumber(value.lastOpenedAt) &&
     isOptional(value.sourceType, (type) => type === 'pdf' || type === 'images') &&

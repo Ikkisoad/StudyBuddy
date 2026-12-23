@@ -29,8 +29,8 @@ Safari's.
 - **The PC keeps working as it does now,** at `http://localhost:5173`, with the library it has.
 - **Opening the PC's copy from the phone over your Wi-Fi isn't enough.** Browsers give plain `http`
   addresses no offline use and no encryption, so the Renshuu key could not be kept.
-- **The screens fit already** (N11). What is left is mostly comfort: Geovanna covers part of a small
-  page, and the pen settings scroll sideways.
+- **The screens fit already** (N11). Geovanna waits beside the timer, off the page. The pen settings
+  scroll sideways.
 
 ## The choices
 

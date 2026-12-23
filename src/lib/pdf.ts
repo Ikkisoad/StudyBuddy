@@ -109,6 +109,7 @@ export async function extractPdfImportInfo(file: File) {
   const { doc } = handle;
   try {
     const pageCount = doc.numPages;
+    if (pageCount < 1) throw new Error(`"${file.name}" has no pages.`);
     let pdfInfoTitle: string | undefined;
 
     try {

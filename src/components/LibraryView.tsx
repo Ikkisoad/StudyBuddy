@@ -799,7 +799,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                 }}
                                 title="Reset progress to page 1"
                                 aria-label={`Reset progress of ${pdf.title}`}
-                                className="p-1 rounded-md text-ink-subtle hover:text-hanko hover:bg-hanko/8 opacity-0 group-hover/card:opacity-100 focus:opacity-100 transition-all shrink-0 cursor-pointer"
+                                className="p-1 rounded-md text-ink-subtle hover:text-hanko hover:bg-hanko/8 opacity-0 group-hover/card:opacity-100 focus:opacity-100 pointer-coarse:opacity-100 transition-all shrink-0 cursor-pointer"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
                               </button>
@@ -812,7 +812,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               }}
                               title="Remove from library"
                               aria-label={`Remove ${pdf.title}`}
-                              className="p-1 rounded-md text-ink-subtle hover:text-hanko hover:bg-hanko/8 opacity-0 group-hover/card:opacity-100 focus:opacity-100 transition-all shrink-0 cursor-pointer"
+                              className="p-1 rounded-md text-ink-subtle hover:text-hanko hover:bg-hanko/8 opacity-0 group-hover/card:opacity-100 focus:opacity-100 pointer-coarse:opacity-100 transition-all shrink-0 cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>

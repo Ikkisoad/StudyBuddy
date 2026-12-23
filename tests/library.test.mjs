@@ -39,13 +39,15 @@ test('hidden and broken images are left out, and the rest of the folder is added
   await page.run(async () => {
     const junk = (name) => new File(['not an image'], name, { type: 'image/png' });
     const half = await testTools.image('3', '3.png');
-    const files = [junk('._1.png'), junk('1.jpg'), await testTools.image('2', '2.png'), new File([half.slice(0, 40)], '0.png'), await testTools.image('4', '4.png')];
+    const files = [junk('._1.png'), junk('1.jpg'), await testTools.image('2', '2.png'), new File([half.slice(0, 40)], '0.png'), await testTools.image('4', '4.png'),
+      // A PNG saved with the wrong ending is still a page.
+      await testTools.image('5', '5.jpg')];
     testTools.choose(document.querySelector('input[webkitdirectory]'), files, files.map(({ name }) => `my_manga/${name}`));
   });
   await page.until(() => document.querySelector('[role=status][aria-live]')?.innerText.includes('Left out 2 pages that couldn’t be read: 0.png, 1.jpg.'));
-  assert.deepEqual(await page.run(async () => (await testTools.stored('pdfFiles'))[0].data.map(({ image }) => image.name)), ['2.png', '4.png']);
+  assert.deepEqual(await page.run(async () => (await testTools.stored('pdfFiles'))[0].data.map(({ image }) => image.name)), ['2.png', '4.png', '5.jpg']);
   const [book] = await page.stored('pdfs');
-  assert.equal(book.pageCount, 2);
+  assert.equal(book.pageCount, 3);
   assert.equal('skipped' in book, false);
 });
 

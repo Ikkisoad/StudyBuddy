@@ -43,6 +43,7 @@ npm run build       # typecheck, then a production build into dist/
 | `src/components/PdfPageSurface.tsx` | One page: its picture, text layer, ink and text notes. Also the answer sheet |
 | `src/components/HomeworkDialog.tsx`, `GeovannaCompanion.tsx` | Homework; the companion and study timer |
 | `src/lib/db.ts`, `backup.ts` | All of IndexedDB, plus backup and restore; the checks a backup must pass |
+| `src/lib/bookLock.ts` | One tab per book: a second one waits |
 | `src/lib/readingDocument.ts` | What the reader needs from a book. `pdf.ts` and `imageDocument.ts` provide it |
 | `src/lib/documentImport.ts`, `zip.ts` | What was picked or dropped, as books to add; reading a CBZ |
 | `src/lib/ink.ts` | Drawing and erasing strokes, and drawing notes for the PNG export |

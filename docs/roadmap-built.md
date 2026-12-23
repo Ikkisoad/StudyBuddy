@@ -132,6 +132,36 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     list, with a yellow outline, and Enter opens it.
     - **Tests:** both views, with real key presses.
 
+### <a id="n28"></a>N28. What a review of the code found
+
+- N28. **What a review of the code found (M).** Added 22 December 2026. **Read** in the code by an
+  independent reviewer, and checked again before fixing.
+  - Two tabs on one book undid each other's notes, without a word.
+  - A pen stroke that began just above a text note could press its hidden bin and delete the note.
+  - A PDF with no pages made every later backup impossible to restore.
+  - Some failed saves said nothing, and a full disk was reported as a damaged backup.
+  - Notes could not be opened or deleted from the keyboard.
+  - ✅ **Built (23 December 2026).** Written and reviewed by Opus 5.6, two separate runs, on 22
+    December; checked, finished and tested by Sonnet 5.6.
+    - **One tab per book:** a book open in another tab waits with a message, and opens by itself with
+      everything written there once that tab closes it. While it waits, it writes nothing: the
+      bookmark button is off and the page doesn't turn.
+    - **Notes:** their buttons can only be pressed while they are visible. **Enter** opens a note, and
+      its buttons can be reached with **Tab**.
+    - **Backups:** a PDF with no pages is refused, one already in the library no longer spoils the
+      backup, and each export is checked before it says it worked.
+    - **Failures are said:** bookmark, title, progress reset, removing a book and study time. A backup
+      is called damaged only when it is, a PDF only when the PDF is the problem, and a full disk no
+      longer keeps a book from opening.
+    - **Smaller:** pages saved with the wrong ending (a PNG named `.jpg`) are read, **Update** works on
+      a first visit, dialogs give the focus back, a book's buttons show on touch screens, and the
+      library opens again if the browser closed it.
+    - **Tests:** a new file, `tests/safety.test.mjs` (6 tests), one more in `installed-app` and a wider one in
+      `library`. All 73 tests pass. Not tested: the browser closing the library by itself, and
+      dragging a note with a real finger.
+    - **Try by hand:** open one book in two tabs; draw just above a text note; reach a note with
+      **Tab**.
+
 ## B. Small improvements
 
 ### <a id="n12"></a>N12. Ctrl shortcuts don't switch tools

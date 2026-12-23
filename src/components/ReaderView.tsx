@@ -31,7 +31,9 @@ import type { Annotation, AnnotationPage, PdfMeta, ToolType, ViewMode } from '..
 import {
   getAllAnnotationsForPdf,
   getDocumentFile,
+  getPdfMeta,
   saveAnnotations,
+  saveUnsavedWork,
   updatePdfMeta,
 } from '../lib/db';
 import {
@@ -41,11 +43,12 @@ import {
   PEN_WIDTHS,
   renderAnnotationsToCanvas,
 } from '../lib/ink';
+import { holdBook } from '../lib/bookLock';
 import { openImageDocument } from '../lib/imageDocument';
 import { MAX_READER_ZOOM, MIN_READER_ZOOM, type ReaderZoom } from '../lib/readerZoom';
 import type { ReadingDocument } from '../lib/readingDocument';
 import { selectionInside } from '../lib/selection';
-import { leaveUnsaved } from '../lib/unsaved';
+import { leaveUnsaved, saveLeftWork } from '../lib/unsaved';
 import { DictionarySidebar, type DictionaryLookup } from './DictionarySidebar';
 import { EditableTitle } from './EditableTitle';
 import { PdfPageSurface } from './PdfPageSurface';
@@ -195,6 +198,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [viewportSize, setViewportSize] = useState({ width: 900, height: 700 });
   const [confirmClearPage, setConfirmClearPage] = useState(false);
   const [spacePanning, setSpacePanning] = useState(false);
+  const [openElsewhere, setOpenElsewhere] = useState(false);
   const [renderedRange, setRenderedRange] = useState({ start: 1, end: 1 });
 
   // Refs
@@ -233,6 +237,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setSaveState('saving');
     try {
       const annotatedPages = await saveAnnotations(pdf.id, entries);
+      if (!annotatedPages) {
+        pendingSavesRef.current.clear();
+        setSaveState('idle');
+        onNotify('This book was removed from your library in another tab, so nothing more can be saved in it.');
+        return;
+      }
       for (const [page, saved] of entries) {
         if (pendingSavesRef.current.get(page) === saved) pendingSavesRef.current.delete(page);
       }
@@ -263,11 +273,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
       const doWrite = async () => {
         pendingMetaWriteRef.current = null;
-        const res = await updatePdfMeta(pdf.id, {
-          lastPage: clamped,
-          maxPageReached: nextMax,
-          lastOpenedAt: now,
-        });
+        let res: PdfMeta | undefined;
+        try {
+          res = await updatePdfMeta(pdf.id, { lastPage: clamped, maxPageReached: nextMax, lastOpenedAt: now });
+        } catch (error) {
+          // Closing the page tries once more.
+          console.error('Failed to save the page position', error);
+          return;
+        }
         if (unsavedProgressRef.current === now) unsavedProgressRef.current = null;
         if (res) {
           latestMetaRef.current = res;
@@ -327,6 +340,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   useEffect(() => {
     let active = true;
     let loadedDocument: ReadingDocument | null = null;
+    let problem = 'StudyBuddy could not read this book from your library. Reload the page and try again.';
+    const lock = new AbortController();
 
     setLoading(true);
     setLoadError(null);
@@ -334,6 +349,19 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
     (async () => {
       try {
+        await holdBook(pdf.id, lock.signal, () => setOpenElsewhere(true));
+        if (!active) return;
+        setOpenElsewhere(false);
+        // Another tab may have had it open until now: start from what is saved, not from what the library showed.
+        await saveLeftWork(saveUnsavedWork);
+        const fresh = await getPdfMeta(pdf.id);
+        if (!active) return;
+        if (fresh) {
+          latestMetaRef.current = fresh;
+          setBookmarks(fresh.bookmarks ?? []);
+          if (!handledHomeworkRequest.current) initialPageRef.current = fresh.lastPage || 1;
+        }
+
         const [data, savedAnnotations] = await Promise.all([
           getDocumentFile(pdf.id),
           getAllAnnotationsForPdf(pdf.id),
@@ -346,9 +374,16 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           return;
         }
 
-        const doc = data instanceof Blob
-          ? await import('../lib/pdf').then((pdf) => pdf.loadPdfDocument(data))
-          : openImageDocument(data);
+        let doc: ReadingDocument;
+        if (data instanceof Blob) {
+          problem = 'A part of StudyBuddy could not be loaded. Check that StudyBuddy is still running, then reload the page.';
+          const { loadPdfDocument } = await import('../lib/pdf');
+          problem = 'Unable to open this PDF. It may be corrupted or password-protected.';
+          doc = await loadPdfDocument(data);
+        } else {
+          problem = 'Unable to open these pages.';
+          doc = openImageDocument(data);
+        }
         if (!active) {
           await doc.destroy?.();
           return;
@@ -378,22 +413,25 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
         // Update lastOpenedAt right away
         const now = Date.now();
-        const updated = await updatePdfMeta(pdf.id, {
-          lastOpenedAt: now,
-          pageCount: doc.numPages,
-          lastPage: startPage,
-          maxPageReached: Math.max(latestMetaRef.current.maxPageReached ?? 1, startPage),
-        });
-        if (updated && active) {
-          latestMetaRef.current = updated;
-          onMetaUpdated(updated);
+        // The book is open by now: failing to note that must not pass for a damaged file.
+        try {
+          const updated = await updatePdfMeta(pdf.id, {
+            lastOpenedAt: now,
+            pageCount: doc.numPages,
+            lastPage: startPage,
+            maxPageReached: Math.max(latestMetaRef.current.maxPageReached ?? 1, startPage),
+          });
+          if (updated && active) {
+            latestMetaRef.current = updated;
+            onMetaUpdated(updated);
+          }
+        } catch (error) {
+          console.error('Failed to save the page position', error);
         }
       } catch (err) {
         console.error('Failed to open book', err);
         if (active) {
-          setLoadError(hasImagePages
-            ? 'Unable to open these pages.'
-            : 'Unable to open this PDF. It may be corrupted or password-protected.');
+          setLoadError(problem);
           setLoading(false);
         }
       }
@@ -401,7 +439,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
     return () => {
       active = false;
-      void flushSaves();
+      void flushSaves().finally(() => lock.abort());
       if (metaSaveTimerRef.current) {
         window.clearTimeout(metaSaveTimerRef.current);
       }
@@ -493,6 +531,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   // Jump to a specific page
   const goToPage = useCallback(
     (target: number, options?: { immediateSave?: boolean }) => {
+      // A book that hasn't opened, such as one waiting for another tab, writes nothing.
+      if (!pageDocument) return;
       const clamped = Math.max(1, Math.min(target, pageCount));
       setCurrentPage(clamped);
       setRenderedRange({
@@ -516,7 +556,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         scrollContainerRef.current.scrollTop = 0;
       }
     },
-    [pageCount, persistCurrentPage, viewMode]
+    [pageCount, pageDocument, persistCurrentPage, viewMode]
   );
 
   useEffect(() => {
@@ -645,20 +685,28 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     const next = isCurrentBookmarked
       ? bookmarks.filter((p) => p !== currentPage)
       : [...bookmarks, currentPage].sort((a, b) => a - b);
-    setBookmarks(next);
-    const updated = await updatePdfMeta(pdf.id, { bookmarks: next });
-    if (updated) {
+    try {
+      const updated = await updatePdfMeta(pdf.id, { bookmarks: next });
+      if (!updated) return;
+      setBookmarks(next);
       latestMetaRef.current = updated;
       onMetaUpdated(updated);
+    } catch (error) {
+      console.error('Failed to save the bookmark', error);
+      onNotify('Could not save the bookmark.');
     }
   };
 
   // Rename the book from the reader toolbar.
   const handleRename = async (nextTitle: string) => {
-    const updated = await updatePdfMeta(pdf.id, { title: nextTitle });
-    if (updated) {
+    try {
+      const updated = await updatePdfMeta(pdf.id, { title: nextTitle });
+      if (!updated) return;
       latestMetaRef.current = updated;
       onMetaUpdated(updated);
+    } catch (error) {
+      console.error('Failed to rename the book', error);
+      onNotify('Could not save the new title.');
     }
   };
 
@@ -1093,9 +1141,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           <button
             type="button"
             onClick={toggleBookmark}
+            disabled={!pageDocument}
             title={isCurrentBookmarked ? 'Remove bookmark' : 'Bookmark this page'}
             aria-label={isCurrentBookmarked ? 'Remove bookmark' : 'Bookmark this page'}
-            className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-35 ${
               isCurrentBookmarked
                 ? 'bg-hanko text-[#0a0a0a]'
                 : 'text-ink-muted hover:text-white hover:bg-white/8'
@@ -1428,7 +1477,18 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             spacePanning ? 'cursor-grab active:cursor-grabbing' : ''
           }`}
         >
-          {loading ? (
+          {loading && openElsewhere ? (
+            <div role="status" className="m-auto max-w-md bg-paper border border-border-warm rounded-2xl p-8 text-center card-shadow">
+              <p className="text-sm text-ink mb-4">This book is open in another StudyBuddy tab. Close it there and it opens here, with everything you wrote.</p>
+              <button
+                type="button"
+                onClick={handleBackClick}
+                className="px-4 py-2 rounded-lg bg-hanko text-[#0a0a0a] text-sm font-semibold hover:bg-hanko-dark cursor-pointer"
+              >
+                Back to Library
+              </button>
+            </div>
+          ) : loading ? (
             <div className="m-auto flex flex-col items-center gap-3 text-ink-muted">
               <div className="w-6 h-6 rounded-full border-2 border-border-strong border-t-hanko animate-spin" />
               <span className="text-sm">Opening page {pdf.lastPage}…</span>
