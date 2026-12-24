@@ -42,7 +42,6 @@ reported. Anything that touches stored data ships with a test, whatever its size
 The queue at a glance, in its order.
 
 **Tier A**
-- N29 (M) - the dictionary finds conjugated words and several at once
 
 **Tier B**
 - N30 (S) - a button that clears done homework
@@ -89,13 +88,7 @@ timer, storage and the backup, so it is in C. Translation (N34) is a new feature
 - N7. A palm or second finger doesn't spoil a pen stroke. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n7)).
 - N8. Books open from the keyboard. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n8)).
 - N28. What a review of the code found. ✅ Built 23 December 2026 ([notes](docs/roadmap-built.md#n28)).
-- <a id="n29"></a>N29. **The dictionary finds conjugated words and several at once (M).** Added 23 December
-  2026, from the dashboard: "I tried searching for はきます、かぶります　and got no results, then I
-  searched for かぶり and I got results but none of the mhad definitions available."
-  - A conjugated form leads to its dictionary word: はきます to 履く and 穿く, かぶります and かぶり to 被る.
-  - Several words, separated by commas or spaces, are each looked up.
-  - A result shows its definition, or says why it has none.
-  - **Done when:** each of those searches shows the dictionary words with their definitions.
+- N29. The dictionary finds conjugated words and several at once. ✅ Built 23 December 2026 ([notes](docs/roadmap-built.md#n29)).
 
 #### B. Small improvements
 - N9. Ask the browser to keep the library. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n9)).
@@ -164,6 +157,9 @@ Bugs and gaps found while building something else, not fixed on the way.
 - After a note is finished from the keyboard, the focus isn't on it any more.
 - Restoring a backup in one tab while a book is open in another: what you write next on a page of
   that book replaces what the backup had for that page.
+- The dictionary looks for a word's dictionary form in the first page of Renshuu's answer only. If
+  it turns out that a common word is on a later page, it is missed.
+- Geovanna can cover the last result in the dictionary panel until she is dragged away.
 
 ## Later
 Ideas outside the queue, not to be started until you say so.

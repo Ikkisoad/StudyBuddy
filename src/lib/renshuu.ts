@@ -5,6 +5,8 @@ export interface DictionaryWord {
   reading: string;
   partOfSpeech: string;
   meanings: string[];
+  /** Other ways of writing it, such as 穿く for 履く. */
+  otherForms: string[];
 }
 
 export interface DictionaryPage {
@@ -20,6 +22,32 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function textField(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
+}
+
+/**
+ * A word's definitions. The API's description says a list of English strings, but some answers
+ * give one string, or text under language codes. English is taken where there is a choice.
+ */
+export function parseDefinitions(value: unknown): string[] {
+  if (typeof value === 'string') return value.trim() ? [value.trim()] : [];
+  if (Array.isArray(value)) return value.flatMap(parseDefinitions);
+  if (!isRecord(value)) return [];
+  const languages = ['eng', 'en', 'english', ...Object.keys(value).filter((key) => /^[a-z]{3}$/.test(key))];
+  for (const language of languages) {
+    const found = parseDefinitions(value[language]);
+    if (found.length) return found;
+  }
+  return [];
+}
+
+/** A lookup that failed. `stops` says that further lookups would fail the same way. */
+export class RenshuuError extends Error {
+  readonly stops: boolean;
+
+  constructor(message: string, stops = false) {
+    super(message);
+    this.stops = stops;
+  }
 }
 
 export async function searchRenshuuWords(
@@ -43,21 +71,21 @@ export async function searchRenshuuWords(
       signal: AbortSignal.any([signal, timeout]),
     });
   } catch {
-    if (timeout.aborted) throw new Error('Renshuu took too long to respond. Try again.');
-    throw new Error('Could not reach Renshuu. Check your connection and try again.');
+    if (timeout.aborted) throw new RenshuuError('Renshuu took too long to respond. Try again.');
+    throw new RenshuuError('Could not reach Renshuu. Check your connection and try again.');
   }
 
   if (response.status === 401 || response.status === 403) {
-    throw new Error('Renshuu rejected the API key. Update it in the Renshuu tab.');
+    throw new RenshuuError('Renshuu rejected the API key. Update it in the Renshuu tab.', true);
   }
   if (response.status === 429) {
-    throw new Error('Renshuu’s API request limit was reached. Try again later.');
+    throw new RenshuuError('Renshuu’s API request limit was reached. Try again later.', true);
   }
-  if (!response.ok) throw new Error('Renshuu could not complete the lookup. Try again.');
+  if (!response.ok) throw new RenshuuError('Renshuu could not complete the lookup. Try again.');
 
   const payload: unknown = await response.json().catch(() => null);
   if (!isRecord(payload) || !Array.isArray(payload.words)) {
-    throw new Error('Renshuu returned an unexpected dictionary response. Try again.');
+    throw new RenshuuError('Renshuu returned an unexpected dictionary response. Try again.');
   }
 
   const words: DictionaryWord[] = [];
@@ -70,7 +98,10 @@ export async function searchRenshuuWords(
       spelling,
       reading: reading === spelling ? '' : reading,
       partOfSpeech: textField(word.typeofspeech),
-      meanings: Array.isArray(word.def) ? word.def.map(textField).filter(Boolean) : [],
+      meanings: parseDefinitions(word.def),
+      otherForms: Array.isArray(word.aforms)
+        ? word.aforms.map((form) => (isRecord(form) ? textField(form.term) : '')).filter(Boolean)
+        : [],
     });
   }
 

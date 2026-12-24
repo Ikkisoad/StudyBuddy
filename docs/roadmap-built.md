@@ -162,6 +162,38 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     - **Try by hand:** open one book in two tabs; draw just above a text note; reach a note with
       **Tab**.
 
+### <a id="n29"></a>N29. The dictionary finds conjugated words and several at once
+
+- N29. **The dictionary finds conjugated words and several at once (M).** Added 23 December 2026,
+  from the dashboard: "I tried searching for はきます、かぶります　and got no results, then I searched
+  for かぶり and I got results but none of the mhad definitions available."
+  - A conjugated form leads to its dictionary word: はきます to 履く and 穿く, かぶります and かぶり to 被る.
+  - Several words, separated by commas or spaces, are each looked up.
+  - A result shows its definition, or says why it has none.
+  - **Done when:** each of those searches shows the dictionary words with their definitions.
+  - ✅ **Built (23 December 2026, by Sonnet 5.6).**
+    - **Conjugated words:** the ます forms, ます-stems such as かぶり, て and た forms (with ている and
+      てください), ない, たい, the usual い-adjective endings, and する, くる and 行く. The dictionary
+      words come first, under a line such as **かぶります → かぶる**, then whatever matches the word
+      as you typed it. Only a verb or adjective spelled or read exactly like the guess is shown.
+    - **Several words:** up to 5, parted by commas, 、 or spaces. English with spaces, such as
+      "wake up", stays one search. One word failing keeps the others; a rejected key or the request
+      limit stops the rest.
+    - **Definitions:** probably because Renshuu sends them in another shape than its own
+      description says, and StudyBuddy only read a plain list (I couldn't check). It now also reads a single
+      text and text filed under a language, English first. A word that still has none says so.
+    - **Requests to Renshuu** (about 2,000 a day are allowed): a plain word or English costs 1, as
+      before. かぶります, はきます or かぶり cost 2 each, so your pair costs 4; some forms cost 3 or 4. No
+      word costs more than 5.
+      A noun that looks like a verb stem, such as それ, costs 2.
+    - **Tests:** 4 new rules tests and 2 in the browser, with a made-up Renshuu: your searches, the
+      requests counted, a definition sent as a single text, the turning wheel, failures and pages.
+      All 81 tests pass. **Not tried against the real Renshuu.**
+    - **Try by hand:** はきます、かぶります, then かぶり. If a word still has no definition, tell me
+      which.
+    - **For you to decide:** a noun that looks like a verb stem shows the verb above it (それ shows
+      逸れる before "that"), as かぶり shows 被る first. The noun could come first instead.
+
 ## B. Small improvements
 
 ### <a id="n12"></a>N12. Ctrl shortcuts don't switch tools

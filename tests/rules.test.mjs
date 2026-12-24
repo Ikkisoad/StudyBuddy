@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { deconjugate } from '../src/lib/deconjugate.ts';
+import { lookUpTerm, splitTerms } from '../src/lib/dictionaryLookup.ts';
+import { parseDefinitions } from '../src/lib/renshuu.ts';
 import { lookupText } from '../src/lib/selection.ts';
 import { getProgressPercent, getStudyStatus } from '../src/lib/format.ts';
 import { changeHomeworkPages, parseHomeworkPages } from '../src/lib/homework.ts';
@@ -74,4 +77,61 @@ test('selected words are tidied for the dictionary', () => {
   assert.equal(lookupText('study\n desk'), 'study desk');
   assert.equal(lookupText('  \n '), '');
   assert.equal(lookupText('長'.repeat(61)), '');
+});
+
+test('a search is split into its words', () => {
+  assert.deepEqual(splitTerms('はきます、かぶります　'), { terms: ['はきます', 'かぶります'], dropped: false });
+  assert.deepEqual(splitTerms('はく　かぶる ねこ').terms, ['はく', 'かぶる', 'ねこ']);
+  assert.deepEqual(splitTerms('猫,犬，鳥;魚；馬/牛／羊\n豚。').terms, ['猫', '犬', '鳥', '魚', '馬']);
+  assert.deepEqual(splitTerms('wake up').terms, ['wake up']);
+  assert.deepEqual(splitTerms('wake up, ねこ').terms, ['wake up', 'ねこ']);
+  assert.deepEqual(splitTerms('ねこ、ねこ').terms, ['ねこ']);
+  assert.deepEqual(splitTerms('一、二、三、四、五、六'), { terms: ['一', '二', '三', '四', '五'], dropped: true });
+  assert.deepEqual(splitTerms(' 、　').terms, []);
+});
+
+test('conjugated words lead back to their dictionary forms', () => {
+  const guesses = (term) => deconjugate(term).map((group) => group.map((guess) => (guess.suru ? `${guess.word}+する` : guess.word)).join('|'));
+  // The likeliest form of each comes first; a `|` joins forms that are asked for together.
+  const first = {
+    はきます: 'はく', かぶります: 'かぶる', かぶり: 'かぶる', はきました: 'はく', はきません: 'はく', はきませんでした: 'はく', はきましょう: 'はく', はきましょうか: 'はく', 食べますか: '食べる', 食べていますか: '食べる',
+    食べます: '食べる', 見ました: '見る', います: 'いる', 言います: '言う', 行きます: '行く', おきます: 'おく|おきる', 来ます: '来る', きます: 'くる|きる', します: 'する',
+    勉強しました: '勉強+する', 話します: '話す', はなします: 'はなす',
+    かぶって: 'かぶる', 書いて: '書く', 泳いだ: '泳ぐ', 読んで: '読む', よんで: 'よむ|よぶ', 行って: '行く', 話した: '話す', 食べた: '食べる', して: 'する', きて: 'くる|きる',
+    食べてください: '食べる', はいています: 'はく', かぶっていました: 'かぶる', 読んでいる: '読む', 食べている: '食べる', 寝てる: '寝る', 食べてます: '食べる|食べてる', 捨てます: '捨る|捨てる',
+    かぶらない: 'かぶる', 書かなかった: '書く', 買わない: '買う', 食べない: '食べる', しない: 'する', こない: 'くる', 勉強しない: '勉強+する',
+    はきたい: 'はく', 食べたかった: '食べる', したい: 'する',
+    高かった: '高い', 高くない: '高い', 高くなかった: '高い', 高くて: '高い', 高ければ: '高い', よかった: 'いい',
+  };
+  for (const [term, expected] of Object.entries(first)) assert.equal(guesses(term)[0], expected, term);
+  assert.ok(guesses('起きます').includes('起きる'));
+  assert.ok(guesses('待って').includes('待つ'));
+  assert.ok(guesses('分かった').includes('分かる'));
+  // A stem on its own is a weak sign: a kana one gets a single guess.
+  assert.deepEqual(guesses('かぶり'), ['かぶる']);
+  for (const plain of ['ねこ', '猫', 'コーヒー', 'かばん', 'せんせい', 'とけい', 'wake up', 'eat', 'き', '']) assert.deepEqual(guesses(plain), [], plain);
+});
+
+test('a word costs one lookup, and a form at most four more', async () => {
+  const asked = [];
+  const nothing = async (query) => { asked.push(query); return { query, page: 1, totalPages: 1, words: [] }; };
+  for (const [term, most] of [['ねこ', 1], ['wake up', 1], ['はきます', 3], ['かぶり', 2], ['待たなくて', 5], ['かった', 5], ['いっていました', 5]]) {
+    asked.length = 0;
+    await lookUpTerm(term, nothing);
+    assert.ok(asked.length <= most && asked[0] === term, `${term}: ${asked}`);
+  }
+  // A noun that only looks like the form is not shown as its dictionary word.
+  const noun = { spelling: 'はく', reading: '', partOfSpeech: 'adverb', meanings: [], otherForms: [] };
+  const { result } = await lookUpTerm('はきます', async (query) => ({ query, page: 1, totalPages: 1, words: query === 'はく' ? [noun] : [] }));
+  assert.deepEqual(result.forms, []);
+});
+
+test('definitions are read in every shape Renshuu might send', () => {
+  assert.deepEqual(parseDefinitions(['to wear', ' to put on ']), ['to wear', 'to put on']);
+  assert.deepEqual(parseDefinitions('to wear'), ['to wear']);
+  assert.deepEqual(parseDefinitions({ fre: ['porter'], eng: ['to wear'] }), ['to wear']);
+  assert.deepEqual(parseDefinitions({ eng: 'to wear' }), ['to wear']);
+  assert.deepEqual(parseDefinitions([{ eng: 'to wear' }, { eng: ['to put on'] }]), ['to wear', 'to put on']);
+  assert.deepEqual(parseDefinitions({ ger: ['tragen'] }), ['tragen']);
+  for (const junk of [undefined, null, 4, true, '', '  ', [], {}, [null, 7, {}], { id: 3 }]) assert.deepEqual(parseDefinitions(junk), []);
 });

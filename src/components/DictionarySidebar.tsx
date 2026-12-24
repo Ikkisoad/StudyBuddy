@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
-import { searchRenshuuWords, type DictionaryPage } from '../lib/renshuu';
+import { BookOpen, ChevronLeft, ChevronRight, LoaderCircle, Search, X } from 'lucide-react';
+import { isJapanese, lookUpTerm, MAX_TERMS, splitTerms, type TermResult } from '../lib/dictionaryLookup';
+import { searchRenshuuWords, type DictionaryWord } from '../lib/renshuu';
 
 export interface DictionaryLookup {
   lookUp: (query: string) => void;
@@ -16,11 +17,36 @@ interface DictionarySidebarProps {
   onConfigure: () => void;
 }
 
+const languageOf = (text: string) => (isJapanese(text) ? 'ja' : undefined);
+const sameWord = (a: DictionaryWord, b: DictionaryWord) => a.spelling === b.spelling && a.reading === b.reading;
+
+function WordList({ words }: { words: DictionaryWord[] }) {
+  return (
+    <ul className="divide-y divide-border-warm">
+      {words.map((word, index) => (
+        <li key={index} className="px-3 py-3 wrap-break-word">
+          <h4 lang="ja" className="text-base font-semibold text-ink">{word.spelling}</h4>
+          {word.reading && <p lang="ja" className="text-sm text-ink-muted">{word.reading}</p>}
+          {word.partOfSpeech && <p className="mt-1 text-xs text-ink-muted">{word.partOfSpeech}</p>}
+          {word.meanings.length > 0 ? (
+            <ol className={`mt-1.5 space-y-1 text-sm leading-relaxed text-ink ${word.meanings.length > 1 ? 'list-decimal pl-5' : ''}`}>
+              {word.meanings.map((meaning, meaningIndex) => <li key={meaningIndex}>{meaning}</li>)}
+            </ol>
+          ) : (
+            <p className="mt-1.5 text-sm text-ink-muted">Renshuu sent no definition for this word.</p>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function DictionarySidebar({ ref, apiKey, open, focusOnOpen, className, onClose, onConfigure }: DictionarySidebarProps) {
   const [draft, setDraft] = useState('');
-  const [result, setResult] = useState<DictionaryPage | null>(null);
+  const [results, setResults] = useState<TermResult[]>([]);
+  const [termCount, setTermCount] = useState(0);
+  const [dropped, setDropped] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
   const configureButton = useRef<HTMLButtonElement>(null);
   const resultsContainer = useRef<HTMLDivElement>(null);
@@ -32,48 +58,69 @@ export function DictionarySidebar({ ref, apiKey, open, focusOnOpen, className, o
 
   useEffect(() => () => request.current?.abort(), []);
 
-  const search = async (query: string, page: number) => {
-    if (!apiKey || !query) return;
+  const startRequest = () => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     setLoading(true);
-    setError('');
-    try {
-      const next = await searchRenshuuWords(apiKey, query, page, controller.signal);
-      if (!controller.signal.aborted) {
-        resultsContainer.current?.scrollTo({ top: 0 });
-        setResult(next);
-      }
-    } catch (lookupError) {
-      if (!controller.signal.aborted) {
-        setError(lookupError instanceof Error ? lookupError.message : 'Could not look up this word.');
-      }
-    } finally {
-      if (request.current === controller) {
-        request.current = null;
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }
+    return controller.signal;
   };
 
-  const searchFirstPage = (query: string) => {
-    setResult(null);
-    void search(query, 1);
+  const search = async (query: string) => {
+    const { terms, dropped: tooMany } = splitTerms(query);
+    if (!apiKey || !terms.length) return;
+    const signal = startRequest();
+    setResults([]);
+    setTermCount(terms.length);
+    setDropped(tooMany);
+    resultsContainer.current?.scrollTo({ top: 0 });
+    const found: TermResult[] = [];
+    let stopped = false;
+    for (const term of terms) {
+      if (stopped) {
+        found.push({ term, forms: [], words: [], page: 1, totalPages: 1, error: 'Not searched.' });
+      } else {
+        const { result, stop } = await lookUpTerm(term, (value) => searchRenshuuWords(apiKey, value, 1, signal));
+        // A newer search has taken over.
+        if (signal.aborted) return;
+        found.push(result);
+        stopped = stop;
+      }
+      setResults([...found]);
+    }
+    setLoading(false);
+  };
+
+  const turnPage = async (result: TermResult, page: number) => {
+    const signal = startRequest();
+    let next: TermResult;
+    try {
+      const answer = await searchRenshuuWords(apiKey, result.term, page, signal);
+      next = { ...result, words: answer.words, page: answer.page, totalPages: answer.totalPages, error: '' };
+    } catch (lookupError) {
+      next = { ...result, error: lookupError instanceof Error ? lookupError.message : 'Could not look up this word.' };
+    }
+    if (signal.aborted) return;
+    if (!next.error) resultsContainer.current?.scrollTo({ top: 0 });
+    setResults([next]);
+    setLoading(false);
   };
 
   useImperativeHandle(ref, () => ({
     lookUp(query) {
       setDraft(query);
-      searchFirstPage(query);
+      void search(query);
     },
   }));
+
+  const several = termCount > 1;
+  const only = several ? undefined : results[0];
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const query = draft.trim();
     if (loading || !query) return;
-    searchFirstPage(query);
+    void search(query);
   };
 
   return (
@@ -130,51 +177,74 @@ export function DictionarySidebar({ ref, apiKey, open, focusOnOpen, className, o
             </form>
 
             <div ref={resultsContainer} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              {error && <p role="alert" className="px-3 pt-3 text-sm leading-relaxed text-red-300">{error}</p>}
               <div role="status" className="px-3 text-xs text-ink-muted">
-                {loading && <p className="py-3">Searching Renshuu…</p>}
-                {!loading && result && (
-                  <p className="py-3 wrap-break-word">
-                    {result.words.length ? 'Results for' : 'No matches for'} “{result.query}”
+                {loading && (
+                  <p className="flex items-center gap-2 py-3">
+                    <LoaderCircle className="size-4 shrink-0 animate-spin text-hanko" aria-hidden="true" /> Searching Renshuu…
                   </p>
                 )}
+                {!loading && only && (only.forms.length > 0 || only.words.length > 0 || !only.error) && (
+                  <p className="py-3 wrap-break-word">
+                    {only.forms.length || only.words.length ? 'Results for' : 'No matches for'} “<span lang={languageOf(only.term)}>{only.term}</span>”
+                  </p>
+                )}
+                {!loading && several && <p className="py-3">Results for {results.length} words.</p>}
+                {dropped && <p className="pb-3">Only the first {MAX_TERMS} words are looked up.</p>}
               </div>
-              {result && result.words.length > 0 && (
-                <ul className="divide-y divide-border-warm border-t border-border-warm">
-                  {result.words.map((word, index) => (
-                    <li key={index} className="px-3 py-3 wrap-break-word">
-                      <h3 lang="ja" className="text-base font-semibold text-ink">{word.spelling}</h3>
-                      {word.reading && <p lang="ja" className="text-sm text-ink-muted">{word.reading}</p>}
-                      {word.partOfSpeech && <p className="mt-1 text-xs text-ink-muted">{word.partOfSpeech}</p>}
-                      {word.meanings.length > 0 ? (
-                        <ol className={`mt-1.5 space-y-1 text-sm leading-relaxed text-ink ${word.meanings.length > 1 ? 'list-decimal pl-5' : ''}`}>
-                          {word.meanings.map((meaning, meaningIndex) => <li key={meaningIndex}>{meaning}</li>)}
-                        </ol>
-                      ) : (
-                        <p className="mt-1.5 text-sm text-ink-muted">No definition available.</p>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {results.map((result) => {
+                const forms = result.page === 1 ? result.forms : [];
+                const typed = result.words.filter((word) => !forms.some((found) => found.words.some((other) => sameWord(word, other))));
+                return (
+                  <section key={result.term} aria-label={`Dictionary results for ${result.term}`} className="border-t border-border-warm">
+                    {several && <h3 lang={languageOf(result.term)} className="bg-washi px-3 py-2 text-sm font-semibold text-ink wrap-break-word">{result.term}</h3>}
+                    {result.error && <p role="alert" className="px-3 py-3 text-sm leading-relaxed text-red-300">{result.error}</p>}
+                    {several && !result.error && !forms.length && !typed.length && (
+                      <p className="px-3 py-3 text-xs text-ink-muted wrap-break-word">No matches for “<span lang={languageOf(result.term)}>{result.term}</span>”</p>
+                    )}
+                    {forms.map((found) => (
+                      <div key={found.form}>
+                        <p lang="ja" className="px-3 pt-3 text-xs font-semibold text-hanko wrap-break-word">{result.term} → {found.form}</p>
+                        <WordList words={found.words} />
+                      </div>
+                    ))}
+                    {typed.length > 0 && (
+                      <div className={forms.length ? 'border-t border-border-warm' : undefined}>
+                        {forms.length > 0 && (
+                          <p className="px-3 pt-3 text-xs font-semibold text-ink-muted wrap-break-word">“<span lang={languageOf(result.term)}>{result.term}</span>” as typed</p>
+                        )}
+                        <WordList words={typed} />
+                      </div>
+                    )}
+                    {several && result.totalPages > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => { setDraft(result.term); void search(result.term); }}
+                        className="mx-3 mb-3 h-8 rounded-lg border border-border-strong px-3 text-xs text-ink hover:bg-washi cursor-pointer"
+                      >
+                        More results for <span lang={languageOf(result.term)}>{result.term}</span>
+                      </button>
+                    )}
+                  </section>
+                );
+              })}
             </div>
 
-            {result && result.totalPages > 1 && (
+            {only && only.totalPages > 1 && (
               <nav aria-label="Dictionary result pages" className="flex shrink-0 items-center justify-between gap-2 border-t border-border-warm px-3 py-2">
                 <button
                   type="button"
-                  disabled={loading || result.page <= 1}
-                  onClick={() => void search(result.query, result.page - 1)}
+                  disabled={loading || only.page <= 1}
+                  onClick={() => void turnPage(only, only.page - 1)}
                   aria-label="Previous result page"
                   className="flex size-8 items-center justify-center rounded-lg border border-border-strong text-ink hover:bg-washi disabled:opacity-35 cursor-pointer disabled:cursor-default"
                 >
                   <ChevronLeft className="size-4" aria-hidden="true" />
                 </button>
-                <span className="text-xs tabular-nums text-ink-muted">Page {result.page} of {result.totalPages}</span>
+                <span className="text-xs tabular-nums text-ink-muted">Page {only.page} of {only.totalPages}</span>
                 <button
                   type="button"
-                  disabled={loading || result.page >= result.totalPages}
-                  onClick={() => void search(result.query, result.page + 1)}
+                  disabled={loading || only.page >= only.totalPages}
+                  onClick={() => void turnPage(only, only.page + 1)}
                   aria-label="Next result page"
                   className="flex size-8 items-center justify-center rounded-lg border border-border-strong text-ink hover:bg-washi disabled:opacity-35 cursor-pointer disabled:cursor-default"
                 >

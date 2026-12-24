@@ -210,10 +210,23 @@ export async function openApp(t, { width = 1280, height = 900, url = process.env
   return page;
 }
 
-/** Answers every dictionary lookup with one word, and keeps what was asked in `window.asked`. */
-export const fakeRenshuu = (page) => page.run(() => {
+/**
+ * Stands in for Renshuu. It answers every lookup with one word, or, given `answers`, each word
+ * with its entry there: a list of words, `{ words, total_pg }`, or an HTTP status. Others get
+ * nothing. What was asked is kept in `window.asked` (the last) and `window.calls` (every value).
+ * While `window.gate` is a promise, answers wait for it.
+ */
+export const fakeRenshuu = (page, answers) => page.run((table) => {
+  window.calls = [];
   window.fetch = async (url, options) => {
+    const value = new URL(url).searchParams.get('value');
     window.asked = { url: String(url), key: options.headers.Authorization };
-    return new Response(JSON.stringify({ total_pg: 1, words: [{ kanji_full: '猫', hiragana_full: 'ねこ', typeofspeech: 'noun', def: ['cat'] }] }));
+    window.calls.push(value);
+    await window.gate;
+    const answer = table
+      ? table[value] ?? []
+      : [{ kanji_full: '猫', hiragana_full: 'ねこ', typeofspeech: 'noun', def: ['cat'] }];
+    if (typeof answer === 'number') return new Response('', { status: answer });
+    return new Response(JSON.stringify(Array.isArray(answer) ? { total_pg: 1, words: answer } : answer));
   };
-});
+}, answers ?? null);
