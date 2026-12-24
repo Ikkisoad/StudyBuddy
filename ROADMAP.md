@@ -73,6 +73,9 @@ finds nothing is a bug, so it is first, in A (N29). Clearing done homework (N30)
 (N31) and Geovanna's time (N32) are small and went to B. The time a homework takes (N33) reaches the
 timer, storage and the backup, so it is in C. Translation (N34) is a new feature, in D.
 
+**Added 24 December 2026:** N35, from your new rule that every loading screen has a looping
+animation.
+
 #### A. Top priority: performance, bugs and broken controls
 - N1. First automated tests. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n1)).
 - N2. A backup restores into a new browser or a re-added book. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n2)).
@@ -101,6 +104,7 @@ timer, storage and the backup, so it is in C. Translation (N34) is a new feature
 - N30. Clear done homework. ✅ Built 23 December 2026 ([notes](docs/roadmap-built.md#n30)).
 - N31. Picking homework pauses the timer. ✅ Built 23 December 2026 ([notes](docs/roadmap-built.md#n31)).
 - N32. How long until Geovanna calls you back. ✅ Built 23 December 2026 ([notes](docs/roadmap-built.md#n32)).
+- N35. Every waiting screen has a turning wheel. ✅ Built 24 December 2026 ([notes](docs/roadmap-built.md#n35)).
 
 #### C. Bigger improvements
 - N18. Big PDFs open with less memory. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n18)).

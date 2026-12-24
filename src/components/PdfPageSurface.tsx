@@ -862,7 +862,8 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
           </button>
         </div>
       ) : pageDocument && !renderedKey ? (
-        <div className="absolute inset-0 bg-[#1a1a1a] flex items-center justify-center z-[1]">
+        <div className="absolute inset-0 bg-[#1a1a1a] flex flex-col items-center justify-center gap-3 z-[1]">
+          <div aria-hidden="true" className="w-6 h-6 rounded-full border-2 border-border-strong border-t-hanko animate-spin" />
           <span className="text-xs text-ink-subtle tabular-nums">Loading page {pageNumber}…</span>
         </div>
       ) : null}

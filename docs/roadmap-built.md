@@ -396,6 +396,17 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
       back.
     - **For you to decide:** nothing.
 
+### <a id="n35"></a>N35. Every waiting screen has a turning wheel
+
+- N35. **Every waiting screen has a turning wheel (S).** Added 24 December 2026, from your rule for
+  every project that a loading screen has an animation that loops.
+  - **Done when:** no screen that waits stands still.
+  - ✅ **Built (24 December 2026, by Sonnet 5.6).** A page that is loading, and a book waiting for
+    another tab, now show the same wheel as the other waits.
+    - **Tests:** every "Loading page" screen is watched as it appears and has a moving wheel; so has
+      the book waiting for its other tab.
+    - **Try by hand:** turn pages quickly in a large book.
+
 ## C. Bigger improvements
 
 ### <a id="n18"></a>N18. Big PDFs open with less memory

@@ -1537,6 +1537,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         >
           {loading && openElsewhere ? (
             <div role="status" className="m-auto max-w-md bg-paper border border-border-warm rounded-2xl p-8 text-center card-shadow">
+              <div aria-hidden="true" className="mx-auto mb-4 w-6 h-6 rounded-full border-2 border-border-strong border-t-hanko animate-spin" />
               <p className="text-sm text-ink mb-4">This book is open in another StudyBuddy tab. Close it there and it opens here, with everything you wrote.</p>
               <button
                 type="button"

@@ -5,6 +5,26 @@ import { openApp } from './app.mjs';
 
 const strokes = async (page) => (await page.stored('annotations')).flatMap(({ annotations }) => annotations);
 
+test('every page that is loading has a turning wheel', async (t) => {
+  const page = await openApp(t);
+  await page.addPdf(3);
+  // The overlay comes and goes quickly, so each one is looked at as it appears.
+  await page.run(() => {
+    window.loadingScreens = [];
+    new MutationObserver(() => {
+      for (const span of document.querySelectorAll('span')) {
+        if (!span.textContent.startsWith('Loading page') || span.dataset.seen) continue;
+        span.dataset.seen = 'yes';
+        window.loadingScreens.push(span.parentElement.querySelector('.animate-spin')?.getAnimations().length ?? 0);
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await page.openBook();
+  const seen = await page.run(() => window.loadingScreens);
+  assert.ok(seen.length > 0, 'a page was seen loading');
+  assert.deepEqual([...new Set(seen)], [1]);
+});
+
 test('a stroke followed at once by a reload is kept', async (t) => {
   const page = await openApp(t);
   await page.addPdf(2);

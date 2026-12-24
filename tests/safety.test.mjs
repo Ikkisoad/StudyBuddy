@@ -28,6 +28,8 @@ test('a book open in another tab waits, then opens with what was written there',
     document.querySelector('article').click();
   });
   await says(page, 'open in another StudyBuddy tab');
+  // A wheel turns for as long as it waits.
+  assert.equal(await page.run(() => document.querySelector('[role="status"] .animate-spin')?.getAnimations().length), 1);
   await page.click('Back to Library');
   await page.until(() => document.querySelector('article'));
   await page.run(() => document.querySelector('article').click());
