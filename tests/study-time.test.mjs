@@ -151,3 +151,96 @@ test('pausing keeps the time, and time the computer slept is not counted', async
   await page.until(() => document.body.innerText.includes('I stopped the clock at'));
   assert.deepEqual(await kept(page), { '': 3 });
 });
+
+const awayField = (page) => page.run(() => document.querySelector('#geovanna-away')?.value);
+const savedAway = (page) => page.run(() => JSON.parse(localStorage.getItem('studybuddy.geovanna.preferences')).awayMinutes);
+const openSettings = async (page) => {
+  await page.click('Geovanna settings');
+  await page.until(() => document.querySelector('#geovanna-away'));
+};
+/** Types over what is in the field, key by key, without leaving it. */
+const typeAway = async (page, text) => {
+  await page.run(() => { const field = document.querySelector('#geovanna-away'); field.focus(); field.select(); });
+  if (!text) return page.key('Backspace');
+  for (const key of text) await page.send('Input.insertText', { text: key });
+};
+
+test('a time away of your own is kept after a reload and is when Geovanna calls you back', async (t) => {
+  const page = await openApp(t);
+  await openSettings(page);
+  assert.equal(await awayField(page), '5');
+  await typeAway(page, '45');
+  assert.equal(await savedAway(page), 5, 'nothing changes until the field is left');
+  await page.key('Enter');
+  await page.until(() => JSON.parse(localStorage.getItem('studybuddy.geovanna.preferences')).awayMinutes === 45);
+  await page.shot('geovanna-away');
+
+  await page.load();
+  await openSettings(page);
+  assert.equal(await awayField(page), '45');
+  await page.key('Escape');
+  await page.until(() => !document.querySelector('#geovanna-settings'));
+
+  await movableClock(page);
+  await page.click('Start session');
+  await page.run(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const look = async (minutes) => {
+    await pass(page, minutes);
+    await page.run(() => document.dispatchEvent(new Event('visibilitychange')));
+  };
+  await look(6);
+  await look(38);
+  assert.equal(await page.run(() => Boolean(testTools.button('Pause session'))), true, 'still running after 44 minutes');
+  await look(2);
+  await page.until(() => testTools.button('Resume session') && document.body.innerText.includes('I stopped the clock at'));
+});
+
+test('a time away that is half typed or out of range never breaks the setting', async (t) => {
+  const page = await openApp(t);
+  await page.addPdf(3);
+  await page.openBook();
+  await openSettings(page);
+
+  // Empty, or not yet a number: the value in use comes back.
+  for (const junk of ['', '-', 'e']) {
+    await typeAway(page, junk);
+    await page.key('Tab');
+    await page.until(() => document.querySelector('#geovanna-away').value === '5');
+    assert.equal(await savedAway(page), 5);
+  }
+  for (const [typed, used] of [['0', 1], ['999', 240], ['12.6', 13]]) {
+    await typeAway(page, typed);
+    await page.key('Tab');
+    await page.until((value) => document.querySelector('#geovanna-away').value === value, String(used));
+    assert.equal(await savedAway(page), used);
+  }
+
+  // Arrow keys belong to the field: neither the page nor Geovanna moves.
+  await typeAway(page, '20');
+  for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowRight', 'ArrowUp']) await page.key(key);
+  assert.equal(await awayField(page), '21');
+  assert.equal(await page.run(() => document.querySelector('[data-page-number]').dataset.pageNumber), '1');
+  assert.equal(await page.run(() => JSON.parse(localStorage.getItem('studybuddy.geovanna.preferences')).position), null);
+
+  // Closing the menu keeps what was typed.
+  await page.key('Escape');
+  await page.until(() => !document.querySelector('#geovanna-settings'));
+  await openSettings(page);
+  assert.equal(await awayField(page), '21');
+  await typeAway(page, '30');
+  await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 5, y: 450, button: 'left', buttons: 1, clickCount: 1 });
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 5, y: 450, button: 'left', buttons: 0, clickCount: 1 });
+  await page.until(() => !document.querySelector('#geovanna-settings'));
+  await page.until(() => JSON.parse(localStorage.getItem('studybuddy.geovanna.preferences')).awayMinutes === 30);
+
+  // What an older version saved still counts, and anything else is five minutes.
+  for (const [saved, used] of [[30, '30'], [1, '1'], [240, '240'], [0, '5'], [241, '5'], [2.5, '5'], ['45', '5'], [null, '5']]) {
+    await page.reloadAfter(`() => localStorage.setItem('studybuddy.geovanna.preferences', JSON.stringify({ awayMinutes: ${JSON.stringify(saved)} }))`);
+    await openSettings(page);
+    assert.equal(await awayField(page), used, `saved ${JSON.stringify(saved)}`);
+    await page.key('Escape');
+  }
+});

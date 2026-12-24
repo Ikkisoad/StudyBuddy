@@ -1,10 +1,11 @@
 import {
-  useEffect, useImperativeHandle, useRef, useState, type CSSProperties,
+  useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref,
 } from 'react';
 import { ClipboardList, Eye, Pause, Play } from 'lucide-react';
 import {
-  GEOVANNA_AWAY_OPTIONS, GEOVANNA_MAX_SIZE, GEOVANNA_MIN_SIZE, type GeovannaPosition, type GeovannaPreferences,
+  GEOVANNA_MAX_AWAY_MINUTES, GEOVANNA_MAX_SIZE, GEOVANNA_MIN_AWAY_MINUTES, GEOVANNA_MIN_SIZE, toAwayMinutes,
+  type GeovannaPosition, type GeovannaPreferences,
 } from '../hooks/useGeovannaPreferences';
 import { useStudySession } from '../hooks/useStudySession';
 import type { HomeworkReaction } from '../lib/homework';
@@ -47,6 +48,59 @@ const ARROW_MOVES: Partial<Record<string, GeovannaPosition>> = {
   ArrowUp: { x: 0, y: -16 },
   ArrowDown: { x: 0, y: 16 },
 };
+
+/**
+ * How long Geovanna waits before calling you back. What is typed counts once the field is left,
+ * with Enter or by closing the menu, so the "4" on the way to "45" is never used.
+ */
+function AwayMinutesField({ value, onChange }: { value: number; onChange: (minutes: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const typed = useRef<string | null>(null);
+  const change = useRef(onChange);
+
+  useEffect(() => {
+    change.current = onChange;
+  });
+
+  const commit = useCallback(() => {
+    const text = typed.current;
+    typed.current = null;
+    setDraft(null);
+    if (text?.trim() && Number.isFinite(Number(text))) change.current(toAwayMinutes(Number(text)));
+  }, []);
+
+  // A press outside the menu removes the field before it loses the focus.
+  useEffect(() => commit, [commit]);
+
+  return (
+    <div className="py-1 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor="geovanna-away">Call me back after</label>
+        <span className="flex items-center gap-1 whitespace-nowrap">
+          <input
+            id="geovanna-away"
+            type="number"
+            inputMode="numeric"
+            min={GEOVANNA_MIN_AWAY_MINUTES}
+            max={GEOVANNA_MAX_AWAY_MINUTES}
+            step={1}
+            value={draft ?? value}
+            aria-describedby="geovanna-away-unit geovanna-away-hint"
+            onChange={(event) => {
+              typed.current = event.target.value;
+              setDraft(event.target.value);
+            }}
+            onBlur={commit}
+            onKeyDown={(event) => { if (event.key === 'Enter') commit(); }}
+            className="w-16 rounded-lg border border-border-strong bg-washi p-1.5 text-xs tabular-nums"
+          />
+          <span id="geovanna-away-unit">min away</span>
+        </span>
+      </div>
+      <p id="geovanna-away-hint" className="text-ink-muted">She pauses the timer then.</p>
+    </div>
+  );
+}
 
 export function GeovannaCompanion({
   unfinished, reaction, preferences: prefs, onPreferencesChange, quiet, onQuietChange, onOpenHomework, pdfId, onStudied,
@@ -216,16 +270,7 @@ export function GeovannaCompanion({
                 className="w-full accent-hanko cursor-pointer"
               />
             </label>
-            <label className="flex min-h-9 items-center justify-between gap-2 text-xs">
-              Pause after time away
-              <select
-                value={prefs.awayMinutes}
-                onChange={(event) => onPreferencesChange({ awayMinutes: Number(event.target.value) })}
-                className="rounded-lg border border-border-strong bg-washi p-1.5 text-xs"
-              >
-                {GEOVANNA_AWAY_OPTIONS.map((minutes) => <option key={minutes} value={minutes}>{minutes} min</option>)}
-              </select>
-            </label>
+            <AwayMinutesField value={prefs.awayMinutes} onChange={(awayMinutes) => onPreferencesChange({ awayMinutes })} />
             <label className="flex min-h-9 items-center justify-between gap-2 text-xs">
               Keep timer running
               <input type="checkbox" checked={timer.keepRunning} onChange={(event) => timer.changeKeepRunning(event.target.checked)} className="h-4 w-4 accent-hanko" />

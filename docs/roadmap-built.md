@@ -375,6 +375,27 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
       **Resume session**.
     - **For you to decide:** should ticking a page done pause the timer too?
 
+### <a id="n32"></a>N32. How long until Geovanna calls you back
+
+- N32. **How long until Geovanna calls you back (S).** Added 23 December 2026, from the
+  dashboard: "The time for Geo to ask for attention should be configurable".
+  - Her settings take any number of minutes away, not only the six in the list, and say in plain
+    words that this is when she calls you back.
+  - **Done when:** a time of your own is kept after a reload and used by the timer.
+  - ✅ **Built (23 December 2026, by Sonnet 5.6).** Geovanna's settings now say **Call me back
+    after** a number of **min away**, with "She pauses the timer then." under it. You type any
+    whole number of minutes from 1 to 240, instead of picking from six.
+    - What you type counts when you leave the field, press Enter or close her menu, so the "4" on
+      the way to "45" is never used.
+    - Left empty, the old time stays. A number out of range becomes 1 or 240, and a fraction is
+      rounded. A time you had chosen before is kept.
+    - **Tests:** two new browser tests (45 minutes kept after a reload and used by the timer, with
+      a clock moved by hand; empty and out-of-range input, arrow keys, Escape and closing the menu,
+      values saved before).
+    - **Try by hand:** set 1, start the timer, switch to another window for over a minute and come
+      back.
+    - **For you to decide:** nothing.
+
 ## C. Bigger improvements
 
 ### <a id="n18"></a>N18. Big PDFs open with less memory

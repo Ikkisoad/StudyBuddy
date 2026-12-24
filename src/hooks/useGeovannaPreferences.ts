@@ -15,7 +15,8 @@ export interface GeovannaPreferences {
 }
 
 const PREFERENCES_KEY = 'studybuddy.geovanna.preferences';
-export const GEOVANNA_AWAY_OPTIONS = [1, 3, 5, 10, 15, 30];
+export const GEOVANNA_MIN_AWAY_MINUTES = 1;
+export const GEOVANNA_MAX_AWAY_MINUTES = 240;
 export const GEOVANNA_MIN_SIZE = 60;
 export const GEOVANNA_MAX_SIZE = 500;
 const DEFAULTS: GeovannaPreferences = {
@@ -24,6 +25,11 @@ const DEFAULTS: GeovannaPreferences = {
 
 function isPositionFraction(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+}
+
+/** The nearest whole number of minutes Geovanna can wait. */
+export function toAwayMinutes(minutes: number) {
+  return Math.min(GEOVANNA_MAX_AWAY_MINUTES, Math.max(GEOVANNA_MIN_AWAY_MINUTES, Math.round(minutes)));
 }
 
 function readPreferences(): GeovannaPreferences {
@@ -35,7 +41,8 @@ function readPreferences(): GeovannaPreferences {
       return {
         corner: saved.corner === 'left' ? 'left' : 'right',
         hidden: saved.hidden === true,
-        awayMinutes: GEOVANNA_AWAY_OPTIONS.includes(saved.awayMinutes) ? saved.awayMinutes : DEFAULTS.awayMinutes,
+        awayMinutes: Number.isInteger(saved.awayMinutes) && toAwayMinutes(saved.awayMinutes) === saved.awayMinutes
+          ? saved.awayMinutes : DEFAULTS.awayMinutes,
         desktopReminders: saved.desktopReminders === true,
         position: isPositionFraction(x) && isPositionFraction(y) ? { x, y } : null,
         size: Number.isInteger(saved.size) && saved.size >= GEOVANNA_MIN_SIZE && saved.size <= GEOVANNA_MAX_SIZE
