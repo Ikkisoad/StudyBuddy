@@ -356,6 +356,25 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     - **Try by hand:** tick a page or two, press **Clear done pages**, then **Keep**, then **Clear**.
     - **For you to decide:** nothing.
 
+### <a id="n31"></a>N31. Picking homework stops the timer
+
+- N31. **Picking homework stops the timer (S).** Added 23 December 2026, from the dashboard:
+  "When selecting from the homework list, the timer should automatically stop".
+  - Opening a page from the homework list, or **Open next**, pauses a running timer.
+  - **Done when:** the timer is paused after a page is opened from the list, and can be resumed.
+  - ✅ **Built (23 December 2026, by Sonnet 5.6).** Opening a page from **Homework**, with its
+    page button or **Open next**, now pauses a running study timer and says **Timer paused.**
+    **Resume session** carries on from the same time.
+    - The time up to the pause is counted for the book you were reading, not the one you open.
+    - Ticking a page done leaves the timer running. So does a page that can't be opened, for
+      example a book still waiting for its file. A timer that isn't running is left alone.
+    - Pausing only when a page is picked is our reading of "selecting".
+    - **Tests:** a new browser test (ticking, a page in another book, the time kept per book,
+      resume, **Open next**).
+    - **Try by hand:** start the timer, open **Homework**, pick a page, then press
+      **Resume session**.
+    - **For you to decide:** should ticking a page done pause the timer too?
+
 ## C. Bigger improvements
 
 ### <a id="n18"></a>N18. Big PDFs open with less memory

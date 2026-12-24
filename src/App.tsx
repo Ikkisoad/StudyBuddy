@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GeovannaCompanion } from './components/GeovannaCompanion';
+import { GeovannaCompanion, type StudyTimerControls } from './components/GeovannaCompanion';
 import { HomeworkDialog } from './components/HomeworkDialog';
 import { LibraryView } from './components/LibraryView';
 import { ReaderView, type HomeworkPageRequest, type ReaderNavigation } from './components/ReaderView';
@@ -60,6 +60,7 @@ export const App: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
   const readerNavigation = useRef<ReaderNavigation>(null);
   const studyTimeFailed = useRef(false);
+  const studyTimer = useRef<StudyTimerControls>(null);
   const activePdf = pdfs.find((pdf) => pdf.id === readerLocation?.pdfId);
   const homeworkGroups = useMemo(() => pdfs
     .filter((pdf) => pdf.homeworkPages?.length)
@@ -356,6 +357,8 @@ export const App: React.FC = () => {
     }
     if (readerLocation?.pdfId !== pdfId && readerNavigation.current &&
         !(await readerNavigation.current.prepareToLeave())) return false;
+    // Before the book changes, so the time so far stays with the one that was being read.
+    if (studyTimer.current?.pause()) showToast('Timer paused.');
     setReaderLocation({ pdfId, request: { page } });
     setHomeworkOpen(false);
     return true;
@@ -462,6 +465,7 @@ export const App: React.FC = () => {
       )}
 
       <GeovannaCompanion
+        timerRef={studyTimer}
         unfinished={unfinished}
         reaction={homeworkOpen ? null : homeworkReaction}
         preferences={geovannaPreferences}

@@ -44,8 +44,7 @@ The queue at a glance, in its order.
 **Tier A**
 
 **Tier B**
-- N31 (S) - picking homework from the list stops the timer
-- N32 (S) - how long until Geovanna calls you back (after N31)
+- N32 (S) - how long until Geovanna calls you back
 
 **Tier C**
 - N33 (M) - how long each homework page took (after N30, N31)
@@ -103,10 +102,7 @@ timer, storage and the backup, so it is in C. Translation (N34) is a new feature
 - N21. Credits. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n21)).
 - N27. Once a pen is used, a finger scrolls. ✅ Built 23 December 2026 ([notes](docs/roadmap-built.md#n27)).
 - N30. Clear done homework. ✅ Built 23 December 2026 ([notes](docs/roadmap-built.md#n30)).
-- <a id="n31"></a>N31. **Picking homework stops the timer (S).** Added 23 December 2026, from the dashboard:
-  "When selecting from the homework list, the timer should automatically stop".
-  - Opening a page from the homework list, or **Open next**, pauses a running timer.
-  - **Done when:** the timer is paused after a page is opened from the list, and can be resumed.
+- N31. Picking homework pauses the timer. ✅ Built 23 December 2026 ([notes](docs/roadmap-built.md#n31)).
 - <a id="n32"></a>N32. **How long until Geovanna calls you back (S).** Added 23 December 2026, from the
   dashboard: "The time for Geo to ask for attention should be configurable".
   - Her settings take any number of minutes away, not only the six in the list, and say in plain

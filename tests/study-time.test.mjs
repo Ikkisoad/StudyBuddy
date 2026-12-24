@@ -92,6 +92,51 @@ test('time is kept per book while the timer runs, through a reload, a restore an
   await page.until(() => document.querySelector('dialog[open]')?.innerText.includes('Removed books'));
 });
 
+test('opening a page from the homework list pauses the timer, and ticking a box does not', async (t) => {
+  const page = await openApp(t);
+  await page.addPdf(2, 'grammar.pdf');
+  await page.addPdf(2, 'reading.pdf');
+  for (const title of ['grammar', 'reading']) {
+    await page.openBook(title);
+    await page.click('Save page to homework');
+    await page.click('Back to Library');
+  }
+  await movableClock(page);
+  const paused = () => page.run(() => document.body.innerText.includes('Timer paused.'));
+
+  // With no timer running there is nothing to stop, or to say.
+  await page.click('Homework');
+  await page.click('Open grammar, page 1');
+  await page.until(() => !document.querySelector('dialog'));
+  assert.equal(await paused(), false);
+
+  await page.click('Start session');
+  await pass(page, 2);
+  await page.click('Homework');
+  await page.run(() => document.querySelector('dialog input[type="checkbox"]').click());
+  await page.until(async () => (await testTools.stored('pdfs')).some((book) => book.homeworkPages.some((item) => item.done)));
+  assert.equal(await page.run(() => Boolean(testTools.button('Pause session'))), true, 'ticking leaves it running');
+
+  await page.click('Open reading, page 1');
+  await page.until(() => testTools.button('Resume session') && document.body.innerText.includes('Timer paused.'));
+  await keptMinutes(page, 2);
+  await page.shot('homework-paused');
+  const clock = () => page.run(() => testTools.button('Resume session').innerText.trim());
+  const stopped = await clock();
+  await pass(page, 5);
+  assert.equal(await clock(), stopped);
+  assert.deepEqual(await kept(page), { grammar: 2 }, 'the time is the book that was being read');
+
+  await page.click('Resume session');
+  await pass(page, 3);
+  // The next unfinished page is in the book that is open.
+  await page.click('Homework');
+  await page.click('Open next');
+  await page.until(() => testTools.button('Resume session'));
+  await keptMinutes(page, 5);
+  assert.deepEqual(await kept(page), { grammar: 2, reading: 3 });
+});
+
 test('pausing keeps the time, and time the computer slept is not counted', async (t) => {
   const page = await openApp(t);
   await movableClock(page);

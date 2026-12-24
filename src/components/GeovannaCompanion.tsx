@@ -1,6 +1,6 @@
 import {
-  useEffect, useRef, useState, type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent,
+  useEffect, useImperativeHandle, useRef, useState, type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref,
 } from 'react';
 import { ClipboardList, Eye, Pause, Play } from 'lucide-react';
 import {
@@ -11,7 +11,13 @@ import type { HomeworkReaction } from '../lib/homework';
 import { formatStudyTime } from '../lib/studySession';
 import { GeovannaSprite, preloadGeovannaPoses } from './GeovannaSprite';
 
+export interface StudyTimerControls {
+  /** Pauses a running timer, and says whether there was one. */
+  pause: () => boolean;
+}
+
 interface GeovannaCompanionProps {
+  timerRef: Ref<StudyTimerControls>;
   unfinished: number;
   reaction: HomeworkReaction | null;
   preferences: GeovannaPreferences;
@@ -44,7 +50,7 @@ const ARROW_MOVES: Partial<Record<string, GeovannaPosition>> = {
 
 export function GeovannaCompanion({
   unfinished, reaction, preferences: prefs, onPreferencesChange, quiet, onQuietChange, onOpenHomework, pdfId, onStudied,
-  onOpenStudyTime, onNotify,
+  onOpenStudyTime, onNotify, timerRef,
 }: GeovannaCompanionProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragPosition, setDragPosition] = useState<GeovannaPosition | null>(null);
@@ -56,6 +62,7 @@ export function GeovannaCompanion({
   const suppressPointerClick = useRef(false);
   const subdued = quiet || prefs.hidden;
   const timer = useStudySession({ awayMinutes: prefs.awayMinutes, desktopReminders: prefs.desktopReminders, quiet: subdued, pdfId, onStudied });
+  useImperativeHandle(timerRef, () => ({ pause: timer.pause }));
   const time = formatStudyTime(timer.elapsedMs);
   const timerAction = timer.active ? 'Pause session' : timer.hasSession ? 'Resume session' : 'Start session';
   const TimerActionIcon = timer.active ? Pause : Play;

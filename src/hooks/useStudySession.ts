@@ -131,12 +131,14 @@ export function useStudySession({ awayMinutes, desktopReminders, quiet, pdfId, o
     publish(startStudySession(current, Date.now()));
   };
 
+  /** Says whether a running timer was stopped. */
   const pause = () => {
     const current = sessionRef.current;
-    if (!current || current.startedAt === null) return;
+    if (!current || current.startedAt === null) return false;
     const timestamp = Date.now();
     const checked = updateStudyFocus(current, false, timestamp, awayMinutes * 60_000);
     publish(checked.pausedForAway ? checked : pauseStudySession(current, timestamp));
+    return true;
   };
 
   const end = () => {
