@@ -42,3 +42,7 @@ Inter, Noto Sans JP and Noto Serif JP, loaded from Google Fonts. SIL Open Font L
 ## Services
 
 Dictionary results come from [Renshuu](https://www.renshuu.org), with your own API key.
+
+Translation on your computer is done by the browser itself (its Translator API), with language packs
+the browser downloads. The **Open in Google Translate** link opens
+[Google Translate](https://translate.google.com) with your text; StudyBuddy uses no Google API or key.

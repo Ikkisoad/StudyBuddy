@@ -517,6 +517,36 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     - **Tests:** three books' worth of time through a reload, a restore and a removed book, a pause,
       and eight hours of sleep.
 
+### <a id="n34"></a>N34. Google Translate in the reader
+
+- N34. **Google Translate in the reader (M).** Added 23 December 2026, from the dashboard: "Also
+  add google translate built in if possible".
+  - Only what needs no account, key or payment. Selected or typed text is translated in the
+    dictionary panel where the browser can do it on the computer; a button opens the same text in
+    Google Translate.
+  - Nothing is sent anywhere until you press for it.
+  - **Done when:** a Japanese sentence can be translated from the reader.
+  - ✅ **Built (24 December 2026, by Sonnet 5.6).** Under the dictionary's box, for all the text in
+    it (typed, or filled by looking up a selection), there are two things. Japanese goes to English,
+    anything else to Japanese. Neither needs a Renshuu key.
+    - **Translate to English / Japanese** uses the translator built into the browser, so the text
+      stays on your computer. The first time, the browser downloads a language pack, and a turning
+      wheel shows how far it is. The result disappears when you change the text.
+    - **Open in Google Translate** opens the same text on Google's site in a new tab. That sends it
+      to Google; nothing goes there until you click.
+    - **Which browsers:** the button is for Chrome 138 or newer and Edge 148 or newer, on a
+      computer. Elsewhere, and where the browser can't do the pair, only the link shows.
+    - With a Renshuu key saved, **Look up** and Enter still search Renshuu for the text, as before.
+      The translate button asks Renshuu nothing.
+    - **Tests:** 7 in the browser, with a made-up translator: both directions, the download, a late
+      result, failures, no translator, no key, and the link's address. **Not tried with a real
+      browser translator or on Google's site.**
+    - **Try by hand:** type a Japanese sentence in **Dictionary** and press **Translate to
+      English** (the first time needs the internet, for the pack). Then try the link.
+    - **For you to decide:** Google's own results inside the panel would need your own Google Cloud
+      key and payment. Only English and Japanese for now. A selection longer than 60 characters
+      still gets no **Look up** button, so a long sentence has to be typed or pasted into the box.
+
 ## E. Lower priority for now
 
 ### <a id="n11"></a>N11. Zoom and reading mode on phones and small tablets

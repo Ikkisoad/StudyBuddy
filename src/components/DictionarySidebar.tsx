@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type 
 import { BookOpen, ChevronLeft, ChevronRight, LoaderCircle, Search, X } from 'lucide-react';
 import { isJapanese, lookUpTerm, MAX_TERMS, splitTerms, type TermResult } from '../lib/dictionaryLookup';
 import { searchRenshuuWords, type DictionaryWord } from '../lib/renshuu';
+import { TextTranslation } from './TextTranslation';
 
 export interface DictionaryLookup {
   lookUp: (query: string) => void;
@@ -48,12 +49,11 @@ export function DictionarySidebar({ ref, apiKey, open, focusOnOpen, className, o
   const [dropped, setDropped] = useState(false);
   const [loading, setLoading] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
-  const configureButton = useRef<HTMLButtonElement>(null);
   const resultsContainer = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (open && focusOnOpen) (searchInput.current ?? configureButton.current)?.focus({ preventScroll: true });
+    if (open && focusOnOpen) searchInput.current?.focus({ preventScroll: true });
   }, [open, focusOnOpen]);
 
   useEffect(() => () => request.current?.abort(), []);
@@ -151,31 +151,40 @@ export function DictionarySidebar({ ref, apiKey, open, focusOnOpen, className, o
           </button>
         </div>
 
+        <form
+          role={apiKey ? 'search' : undefined}
+          aria-label={apiKey ? 'Renshuu vocabulary' : 'Text to translate'}
+          onSubmit={submit}
+          className="flex shrink-0 gap-2 border-b border-border-warm p-3"
+        >
+          <input
+            ref={searchInput}
+            type="search"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Japanese or English"
+            aria-label={apiKey ? 'Search words in Japanese or English' : 'Japanese or English text to translate'}
+            autoComplete="off"
+            spellCheck={false}
+            className="h-9 min-w-0 flex-1 rounded-lg border border-border-strong bg-washi px-3 text-sm text-ink placeholder:text-ink-muted focus:border-hanko focus:outline-none"
+          />
+          {apiKey && (
+            <button
+              type="submit"
+              title="Search dictionary"
+              aria-label="Search dictionary"
+              disabled={loading || !draft.trim()}
+              className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-hanko text-washi hover:bg-hanko-dark disabled:opacity-40 cursor-pointer disabled:cursor-default"
+            >
+              <Search className="size-4" aria-hidden="true" />
+            </button>
+          )}
+        </form>
+
+        {draft.trim() && <TextTranslation text={draft.trim()} />}
+
         {apiKey ? (
           <>
-            <form role="search" aria-label="Renshuu vocabulary" onSubmit={submit} className="flex shrink-0 gap-2 border-b border-border-warm p-3">
-              <input
-                ref={searchInput}
-                type="search"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                placeholder="Japanese or English"
-                aria-label="Search words in Japanese or English"
-                autoComplete="off"
-                spellCheck={false}
-                className="h-9 min-w-0 flex-1 rounded-lg border border-border-strong bg-washi px-3 text-sm text-ink placeholder:text-ink-muted focus:border-hanko focus:outline-none"
-              />
-              <button
-                type="submit"
-                title="Search dictionary"
-                aria-label="Search dictionary"
-                disabled={loading || !draft.trim()}
-                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-hanko text-washi hover:bg-hanko-dark disabled:opacity-40 cursor-pointer disabled:cursor-default"
-              >
-                <Search className="size-4" aria-hidden="true" />
-              </button>
-            </form>
-
             <div ref={resultsContainer} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <div role="status" className="px-3 text-xs text-ink-muted">
                 {loading && (
@@ -257,7 +266,6 @@ export function DictionarySidebar({ ref, apiKey, open, focusOnOpen, className, o
           <div className="min-h-0 overflow-y-auto p-4">
             <p className="text-sm leading-relaxed text-ink-muted">Add a Renshuu API key to search the dictionary.</p>
             <button
-              ref={configureButton}
               type="button"
               onClick={onConfigure}
               className="mt-3 h-9 rounded-lg bg-hanko px-3 text-sm font-semibold text-washi hover:bg-hanko-dark cursor-pointer"

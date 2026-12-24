@@ -48,7 +48,6 @@ The queue at a glance, in its order.
 **Tier C**
 
 **Tier D**
-- N34 (M) - Google Translate in the reader (after N29)
 
 **Tier E**
 
@@ -112,13 +111,7 @@ timer, storage and the backup, so it is in C. Translation (N34) is a new feature
 - N23. Library tabs with your own names. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n23)).
 - N24. CBZ manga files. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n24)).
 - N25. Study time is kept. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n25)).
-- <a id="n34"></a>N34. **Google Translate in the reader (M).** Added 23 December 2026, from the dashboard: "Also
-  add google translate built in if possible".
-  - Only what needs no account, key or payment. Selected or typed text is translated in the
-    dictionary panel where the browser can do it on the computer; a button opens the same text in
-    Google Translate.
-  - Nothing is sent anywhere until you press for it.
-  - **Done when:** a Japanese sentence can be translated from the reader.
+- N34. Google Translate in the reader. ✅ Built 24 December 2026 ([notes](docs/roadmap-built.md#n34)).
 
 #### E. Lower priority for now
 - N11. Zoom and reading mode on phones and small tablets. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n11)).
