@@ -42,12 +42,18 @@ reported. Anything that touches stored data ships with a test, whatever its size
 The queue at a glance, in its order.
 
 **Tier A**
+- N29 (M) - the dictionary finds conjugated words and several at once
 
 **Tier B**
+- N30 (S) - a button that clears done homework
+- N31 (S) - picking homework from the list stops the timer
+- N32 (S) - how long until Geovanna calls you back (after N31)
 
 **Tier C**
+- N33 (M) - how long each homework page took (after N30, N31)
 
 **Tier D**
+- N34 (M) - Google Translate in the reader (after N29)
 
 **Tier E**
 
@@ -68,6 +74,11 @@ they are, and a book still counts as Done at its last page.
 **Added 22 December 2026:** N27, from Claude's choice on N7's question, for you to review, and N28,
 from a review of all the code by a second reader.
 
+**Added 23 December 2026, from the dashboard:** six requests, as N29–N34. The dictionary search that
+finds nothing is a bug, so it is first, in A (N29). Clearing done homework (N30), stopping the timer
+(N31) and Geovanna's time (N32) are small and went to B. The time a homework takes (N33) reaches the
+timer, storage and the backup, so it is in C. Translation (N34) is a new feature, in D.
+
 #### A. Top priority: performance, bugs and broken controls
 - N1. First automated tests. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n1)).
 - N2. A backup restores into a new browser or a re-added book. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n2)).
@@ -78,6 +89,13 @@ from a review of all the code by a second reader.
 - N7. A palm or second finger doesn't spoil a pen stroke. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n7)).
 - N8. Books open from the keyboard. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n8)).
 - N28. What a review of the code found. ✅ Built 23 December 2026 ([notes](docs/roadmap-built.md#n28)).
+- <a id="n29"></a>N29. **The dictionary finds conjugated words and several at once (M).** Added 23 December
+  2026, from the dashboard: "I tried searching for はきます、かぶります　and got no results, then I
+  searched for かぶり and I got results but none of the mhad definitions available."
+  - A conjugated form leads to its dictionary word: はきます to 履く and 穿く, かぶります and かぶり to 被る.
+  - Several words, separated by commas or spaces, are each looked up.
+  - A result shows its definition, or says why it has none.
+  - **Done when:** each of those searches shows the dictionary words with their definitions.
 
 #### B. Small improvements
 - N9. Ask the browser to keep the library. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n9)).
@@ -92,15 +110,42 @@ from a review of all the code by a second reader.
 - N20. Reset a book's progress. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n20)).
 - N21. Credits. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n21)).
 - N27. Once a pen is used, a finger scrolls. ✅ Built 23 December 2026 ([notes](docs/roadmap-built.md#n27)).
+- <a id="n30"></a>N30. **Clear done homework (S).** Added 23 December 2026, from the dashboard: "Add a button
+  to clear all done homework from the homework list".
+  - One button in **Homework** takes every ticked page off the list. Unfinished pages stay.
+  - **Done when:** after pressing it, only unfinished pages are listed, also after a reload.
+- <a id="n31"></a>N31. **Picking homework stops the timer (S).** Added 23 December 2026, from the dashboard:
+  "When selecting from the homework list, the timer should automatically stop".
+  - Opening a page from the homework list, or **Open next**, pauses a running timer.
+  - **Done when:** the timer is paused after a page is opened from the list, and can be resumed.
+- <a id="n32"></a>N32. **How long until Geovanna calls you back (S).** Added 23 December 2026, from the
+  dashboard: "The time for Geo to ask for attention should be configurable".
+  - Her settings take any number of minutes away, not only the six in the list, and say in plain
+    words that this is when she calls you back.
+  - **Done when:** a time of your own is kept after a reload and used by the timer.
 
 #### C. Bigger improvements
 - N18. Big PDFs open with less memory. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n18)).
+- <a id="n33"></a>N33. **How long each homework page took (M).** Added 23 December 2026, from the dashboard:
+  "Would be interesting to see how much time I took to complete a homework".
+  - The time the timer counts while a homework page is open is added to that page until it is ticked
+    done. **Homework** shows it beside each page, and each book's total.
+  - It is kept in the library and in backups.
+  - **Done when:** a page worked on with the timer shows its time in the list after a reload and
+    after a restore.
 
 #### D. New features (last)
 - N22. Look up words selected in a PDF. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n22)).
 - N23. Library tabs with your own names. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n23)).
 - N24. CBZ manga files. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n24)).
 - N25. Study time is kept. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n25)).
+- <a id="n34"></a>N34. **Google Translate in the reader (M).** Added 23 December 2026, from the dashboard: "Also
+  add google translate built in if possible".
+  - Only what needs no account, key or payment. Selected or typed text is translated in the
+    dictionary panel where the browser can do it on the computer; a button opens the same text in
+    Google Translate.
+  - Nothing is sent anywhere until you press for it.
+  - **Done when:** a Japanese sentence can be translated from the reader.
 
 #### E. Lower priority for now
 - N11. Zoom and reading mode on phones and small tablets. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n11)).
