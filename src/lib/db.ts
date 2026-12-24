@@ -1,6 +1,6 @@
-import type { Annotation, AnnotationPage, BookTab, PageAnnotationsRecord, PdfMeta, StudyBackup, StudyTimeRecord } from '../types';
+import type { Annotation, AnnotationPage, BookTab, HomeworkPage, PageAnnotationsRecord, PdfMeta, StudyBackup, StudyTimeRecord } from '../types';
 import { checkStudyBackup, findSameFile, mergeTabs } from './backup';
-import { changeHomeworkPages, unfinishedPages, type HomeworkChange } from './homework';
+import { changeHomeworkPages, keepLongerTimes, timeHomeworkPage, unfinishedPages, type HomeworkChange } from './homework';
 import type { ImagePage } from './imageDocument';
 import { studyTimeKey } from './studyTime';
 import type { UnsavedWork } from './unsaved';
@@ -232,6 +232,22 @@ export async function updateHomework(pdfId: string, change: HomeworkChange) {
   return updated && { homeworkPages: updated.homeworkPages ?? [], newlyCompleted };
 }
 
+/**
+ * Adds studied time to a homework page that isn't ticked. Read and written in one go, so it can't undo
+ * a tick made meanwhile. Returns the book's homework, or nothing when the page doesn't collect time.
+ */
+export async function saveHomeworkTime(pdfId: string, page: number, ms: number): Promise<HomeworkPage[] | undefined> {
+  const db = await openDB();
+  const tx = db.transaction(STORE_PDFS, 'readwrite');
+  const done = txDone(tx);
+  const store = tx.objectStore(STORE_PDFS);
+  const book = await reqToPromise(store.get(pdfId) as IDBRequest<PdfMeta | undefined>);
+  const homeworkPages = timeHomeworkPage(book?.homeworkPages ?? [], page, ms);
+  if (book && homeworkPages) store.put({ ...book, homeworkPages } satisfies PdfMeta);
+  await done;
+  return homeworkPages ?? undefined;
+}
+
 /** Takes the ticked pages off every book's homework, all or none. Returns the books it changed. */
 export async function clearDoneHomework(): Promise<PdfMeta[]> {
   const db = await openDB();
@@ -386,13 +402,14 @@ export async function importStudyBackup(file: unknown): Promise<RestoreResult> {
     for (const incoming of backup.pdfs) {
       const existing = library.get(incoming.id) ?? findSameFile(incoming, [...unclaimed.values()]);
       if (existing) unclaimed.delete(existing.id);
+      const homework = incoming.homeworkPages?.filter(({ page }) => page <= incoming.pageCount);
       restored.set(incoming.id, {
         ...(existing ?? { ...incoming, needsFile: true }),
         title: incoming.title,
         lastPage: incoming.lastPage,
         maxPageReached: incoming.maxPageReached ?? incoming.lastPage,
         bookmarks: incoming.bookmarks ?? existing?.bookmarks ?? [],
-        homeworkPages: incoming.homeworkPages?.filter(({ page }) => page <= incoming.pageCount) ?? existing?.homeworkPages,
+        homeworkPages: homework ? keepLongerTimes(homework, existing?.homeworkPages ?? []) : existing?.homeworkPages,
         tag: incoming.tag,
         tabId: backup.tabs ? tabIds.get(incoming.tabId ?? '') : existing?.tabId,
         lastOpenedAt: Math.max(existing?.lastOpenedAt ?? 0, incoming.lastOpenedAt),

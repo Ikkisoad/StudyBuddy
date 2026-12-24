@@ -22,6 +22,8 @@ export type DocumentSourceType = 'pdf' | 'images';
 export interface HomeworkPage {
   page: number;
   done: boolean;
+  /** Study time spent on the page before it was ticked. Missing until the timer has counted some. */
+  ms?: number;
 }
 
 export interface PdfMeta {

@@ -105,8 +105,9 @@ test('every damaged part of a backup is noticed', () => {
   const book = { id: 'a', title: 'A', fileName: 'a.pdf', fileSize: 1, pageCount: 2, lastPage: 1, addedAt: 1, lastOpenedAt: 1 };
   const good = { version: 1, exportedAt: 1, pdfs: [book], annotations: [{ key: 'a:1', pdfId: 'a', pageNumber: 1, annotations: [], updatedAt: 1 }] };
   assert.equal(checkStudyBackup(good), good, 'fields added later are optional');
+  checkStudyBackup({ ...good, pdfs: [{ ...book, homeworkPages: [{ page: 1, done: false }, { page: 2, done: true, ms: 0 }] }] });
   for (const change of [{ version: 2 }, { pdfs: [null] }, { pdfs: [{ ...book, title: 3 }] }, { pdfs: [{ ...book, bookmarks: 'x' }] },
-    { pdfs: [{ ...book, homeworkPages: [{ page: 1 }] }] }, { pdfs: [{ ...book, tabId: 1 }] }, { tabs: [{ id: 'm', order: 0 }] }, { tabs: {} }, { studyTime: [{ day: 'today', pdfId: 'a', ms: 1 }] }, { studyTime: [{ day: '2026-12-21', pdfId: 'a', ms: -1 }] }, { annotations: undefined }, { annotations: [{ pdfId: 'a', pageNumber: 'answer:x', annotations: [] }] }]) {
+    { pdfs: [{ ...book, homeworkPages: [{ page: 1 }] }] }, ...[-1, '5', null].map((ms) => ({ pdfs: [{ ...book, homeworkPages: [{ page: 1, done: false, ms }] }] })), { pdfs: [{ ...book, tabId: 1 }] }, { tabs: [{ id: 'm', order: 0 }] }, { tabs: {} }, { studyTime: [{ day: 'today', pdfId: 'a', ms: 1 }] }, { studyTime: [{ day: '2026-12-21', pdfId: 'a', ms: -1 }] }, { annotations: undefined }, { annotations: [{ pdfId: 'a', pageNumber: 'answer:x', annotations: [] }] }]) {
     assert.throws(() => checkStudyBackup({ ...good, ...change }), /Invalid/, JSON.stringify(change));
   }
 });

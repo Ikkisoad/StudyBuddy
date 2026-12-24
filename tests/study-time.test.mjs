@@ -244,3 +244,188 @@ test('a time away that is half typed or out of range never breaks the setting', 
     await page.key('Escape');
   }
 });
+
+/** Each book's homework as [page, whole minutes], by title. */
+const spent = async (page) => Object.fromEntries((await page.stored('pdfs')).map(({ title, homeworkPages = [] }) =>
+  [title, homeworkPages.map((item) => [item.page, Math.floor((item.ms ?? 0) / MINUTE)])]));
+const untilSpent = (page, title, number, minutes) => page.until(async (name, at, ms) =>
+  (await testTools.stored('pdfs')).find((book) => book.title === name).homeworkPages.find((item) => item.page === at).ms >= ms,
+title, number, minutes * MINUTE);
+/**
+ * Moves the clock and presses a button in one go, so no periodic save can come between: only the save
+ * the press itself causes puts the time on the right page.
+ */
+const passThenClick = async (page, minutes, label) => {
+  await page.until((name) => { const button = testTools.button(name); return button && !button.disabled; }, label);
+  await page.run((ms, name) => { window.ahead += ms; testTools.button(name).click(); }, minutes * MINUTE, label);
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+};
+const shownPage = (page, number) => page.until((at) =>
+  document.querySelector('[aria-label="Current page number"]').value === at, String(number));
+/** The rows of the homework dialog, and each book's heading. */
+const listed = (page) => page.run(() => [...document.querySelectorAll('dialog section')].map((section) =>
+  [section.querySelector('h3'), ...section.querySelectorAll('li')].map((row) => row.innerText.replace(/\s+/g, ' ').trim())));
+const addHomework = async (page, pages) => {
+  await page.run((byTitle) => import('/src/lib/db.ts').then(async (db) => {
+    for (const book of await db.listPdfs()) await db.updateHomework(book.id, { type: 'add', pages: byTitle[book.title] });
+  }), pages);
+  await page.load();
+};
+
+test('the time with a homework page open is added to that page until it is ticked', async (t) => {
+  const page = await openApp(t);
+  await page.addPdf(4, 'grammar.pdf');
+  await page.addPdf(2, 'reading.pdf');
+  await addHomework(page, { grammar: [1, 2], reading: [1] });
+  await movableClock(page);
+  await page.openBook('grammar');
+  await page.click('Start session');
+
+  await page.click('Answer sheet');
+  await passThenClick(page, 3, 'Next page');
+  await shownPage(page, 2);
+  await untilSpent(page, 'grammar', 1, 3);
+  await page.click('Answer sheet');
+  await passThenClick(page, 2, 'Next page');
+  // Page 3 is not homework.
+  await shownPage(page, 3);
+  await passThenClick(page, 4, 'Previous page');
+  await shownPage(page, 2);
+  assert.deepEqual(await spent(page), { grammar: [[1, 3], [2, 2]], reading: [[1, 0]] });
+
+  // The last minute before a tick counts too.
+  await passThenClick(page, 1, 'Complete homework page');
+  await page.until(() => document.querySelector('[role=status][aria-live]')?.innerText === 'Page 2 done in 3 min.');
+  await pass(page, 4);
+  await keptMinutes(page, 14);
+  assert.deepEqual(await spent(page), { grammar: [[1, 3], [2, 3]], reading: [[1, 0]] }, 'a ticked page stops');
+
+  // Unticked from the list, it goes on adding, and the time while ticked stays out.
+  await page.click('Homework');
+  await page.until(() => document.querySelector('dialog'));
+  await page.run(() => document.querySelector('dialog [aria-label="Mark grammar, page 2 unfinished"]').click());
+  await page.until(() => document.querySelector('dialog [aria-label="Mark grammar, page 2 done"]'));
+  await page.key('Escape');
+  await page.until(() => !document.querySelector('dialog'));
+  await passThenClick(page, 2, 'Pause session');
+  await untilSpent(page, 'grammar', 2, 5);
+  await pass(page, 3);
+  await page.click('Resume session');
+
+  // In continuous scroll, the reader's current page. Then another book, and the library.
+  await page.click('Switch to continuous scroll');
+  await page.key('Home');
+  await shownPage(page, 1);
+  await passThenClick(page, 1, 'Back to Library');
+  await page.until(() => testTools.button('Homework'));
+  await pass(page, 4);
+  await page.openBook('reading');
+  await passThenClick(page, 2, 'Back to Library');
+  await untilSpent(page, 'reading', 1, 2);
+  assert.deepEqual(await spent(page), { grammar: [[1, 4], [2, 5]], reading: [[1, 2]] });
+  const studied = (await page.stored('studyTime')).reduce((sum, record) => sum + record.ms, 0);
+  assert.ok(studied >= 23 * MINUTE && studied < 24 * MINUTE, `study time is as before: ${studied}`);
+
+  await page.load();
+  assert.deepEqual(await spent(page), { grammar: [[1, 4], [2, 5]], reading: [[1, 2]] });
+  await page.click('Homework');
+  await page.until(() => document.querySelector('dialog section'));
+  assert.deepEqual(await listed(page), [
+    ['grammar 9 min in total', 'Page 1 4 min so far', 'Page 2 5 min so far'],
+    ['reading 2 min in total', 'Page 1 2 min so far'],
+  ]);
+  assert.match(await page.run(() => document.querySelector('dialog').innerText), /counted while the study timer runs/);
+  await page.run(() => document.querySelector('dialog [aria-label="Mark grammar, page 1 done"]').click());
+  await page.until(() => document.querySelector('dialog [aria-label="Mark grammar, page 1 unfinished"]'));
+  assert.equal((await listed(page))[0][1], 'Page 1 4 min');
+  await page.shot('homework-time');
+});
+
+test('homework times are restored as the longer of the two, and a damaged one changes nothing', async (t) => {
+  const page = await openApp(t);
+  await page.addPdf(3, 'grammar.pdf');
+  await addHomework(page, { grammar: [1, 2, 3] });
+  /** Runs one function of the database module in the page. */
+  const database = (name, ...args) => page.run(async (method, values) => {
+    const db = await import('/src/lib/db.ts');
+    return JSON.parse(JSON.stringify(await db[method](...values) ?? null));
+  }, name, args);
+  const [{ id }] = await page.stored('pdfs');
+  await database('saveHomeworkTime', id, 1, 5 * MINUTE);
+  const older = await database('exportStudyBackup');
+  await database('saveHomeworkTime', id, 1, 2 * MINUTE);
+  await database('saveHomeworkTime', id, 2, MINUTE);
+  const latest = await database('exportStudyBackup');
+  await database('importStudyBackup', older);
+  assert.deepEqual(await spent(page), { grammar: [[1, 7], [2, 1], [3, 0]] }, 'an older backup takes nothing away');
+
+  const before = structuredClone(older);
+  for (const item of before.pdfs[0].homeworkPages) delete item.ms;
+  await database('importStudyBackup', before);
+  assert.deepEqual(await spent(page), { grammar: [[1, 7], [2, 1], [3, 0]] }, 'nor does one from before times were kept');
+
+  const longer = structuredClone(older);
+  longer.pdfs[0].homeworkPages[0].ms = 20 * MINUTE;
+  await database('importStudyBackup', longer);
+  await database('importStudyBackup', longer);
+  assert.deepEqual(await spent(page), { grammar: [[1, 20], [2, 1], [3, 0]] }, 'the longer one, counted once');
+
+  const other = await openApp(t);
+  const restoreFile = (target, backup) => target.run((text) => testTools.choose(
+    document.querySelector('input[accept*="json"]'), [new File([text], 'backup.json', { type: 'application/json' })],
+  ), JSON.stringify(backup));
+  await restoreFile(other, latest);
+  await other.until(() => document.querySelector('article'));
+  await other.load();
+  await other.click('Homework');
+  await other.until(() => document.querySelector('dialog section'));
+  assert.deepEqual(await listed(other), [['grammar 8 min in total', 'Page 1 7 min so far', 'Page 2 1 min so far', 'Page 3']]);
+
+  const stored = await page.stored('pdfs');
+  for (const ms of [-1, '12', null]) {
+    const damaged = structuredClone(latest);
+    damaged.pdfs[0].title = 'Half restored';
+    damaged.pdfs[0].homeworkPages[2].ms = ms;
+    await restoreFile(page, damaged);
+    await page.until(() => document.querySelector('[role=status][aria-live]')?.innerText.includes('Nothing was changed'));
+    assert.deepEqual(await page.stored('pdfs'), stored, `ms: ${JSON.stringify(ms)}`);
+  }
+});
+
+test('a homework time that cannot be saved is said once', async (t) => {
+  const page = await openApp(t);
+  await page.addPdf(2, 'grammar.pdf');
+  await addHomework(page, { grammar: [1] });
+  await movableClock(page);
+  await page.openBook('grammar');
+  await page.run(() => {
+    window.failed = 0;
+    window.said = 0;
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, ...rest) {
+      const request = put.call(this, value, ...rest);
+      if (value.homeworkPages?.some((item) => item.ms)) {
+        window.failed += 1;
+        this.transaction.abort();
+      }
+      return request;
+    };
+    const words = 'Could not save the time on your homework page.';
+    let shown = false;
+    new MutationObserver(() => {
+      const now = document.body.innerText.includes(words);
+      if (now && !shown) window.said += 1;
+      shown = now;
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  await page.click('Start session');
+  await pass(page, 2);
+  await page.until(() => window.failed === 1 && window.said === 1);
+  // The toast goes, and the next failure says nothing.
+  await page.until(() => !document.body.innerText.includes('Could not save the time'));
+  await passThenClick(page, 2, 'Pause session');
+  await page.until(() => window.failed >= 2);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(await page.run(() => window.said), 1);
+  await keptMinutes(page, 4);
+});

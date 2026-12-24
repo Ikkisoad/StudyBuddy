@@ -416,6 +416,36 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
       is changed over, and a file that can't be read gives a message.
     - **Try by hand:** your biggest scan. Going fast through its pages reads them as you go.
 
+### <a id="n33"></a>N33. How long each homework page took
+
+- N33. **How long each homework page took (M).** Added 23 December 2026, from the dashboard:
+  "Would be interesting to see how much time I took to complete a homework".
+  - The time the timer counts while a homework page is open is added to that page until it is ticked
+    done. **Homework** shows it beside each page, and each book's total.
+  - It is kept in the library and in backups.
+  - **Done when:** a page worked on with the timer shows its time in the list after a reload and
+    after a restore.
+  - ✅ **Built (23 December 2026, by Sonnet 5.6).** **Homework** now shows the time beside each
+    page, with **so far** while it isn't ticked, and each book's total. Ticking a page that has time
+    also says it: **Page 3 done in 12 min.**
+    - **What counts:** the study timer running while that page is on screen in the reader, its
+      answer sheet too. In continuous scroll it is the page the reader says you are on. The rules for
+      time away are the same as for study time. A dialog over the reader, such as **Homework**, leaves
+      the page open, so it still counts.
+    - **What doesn't:** a paused or stopped timer, the library, a page that isn't in the homework,
+      and a ticked page. Untick it and it goes on adding. Time from before this can't be known.
+    - Removing or clearing a page drops its time. It is part of the backup, and a restore keeps the
+      longer of the two times for each page. As before, a restore brings back the backup's homework
+      list, so a page added since the backup goes, with its time.
+    - As with study time, closing or reloading the page with the timer running can lose the last
+      5 seconds.
+    - **Tests:** three browser tests with a clock moved by hand (turning pages, ticking, unticking,
+      pausing, another book, a reload; backups, older ones and damaged ones; a failed save said once)
+      and three for the rules.
+    - **Try by hand:** put two pages in the homework, start the timer, work on one for a few minutes,
+      turn to the other, then tick one and open **Homework**.
+    - **For you to decide:** nothing.
+
 ## D. New features (last)
 
 ### <a id="n22"></a>N22. Look up words selected in a PDF

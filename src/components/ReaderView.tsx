@@ -82,6 +82,12 @@ export interface HomeworkPageRequest {
   page: number;
 }
 
+/** The page the reader has on screen. */
+export interface ShownPage {
+  pdfId: string;
+  page: number;
+}
+
 export interface ReaderNavigation {
   prepareToLeave: () => Promise<boolean>;
 }
@@ -95,7 +101,9 @@ interface ReaderViewProps {
   homeworkPageRequest?: HomeworkPageRequest;
   navigationRef: React.Ref<ReaderNavigation>;
   onSaveHomeworkPage: (pdfId: string, page: number) => void;
-  onCompleteHomeworkPage: (pdfId: string, page: number) => Promise<boolean>;
+  onCompleteHomeworkPage: (pdfId: string, page: number) => Promise<void>;
+  /** Told which page is on screen, and null when none is. */
+  onPageShown: (shown: ShownPage | null) => void;
   onOpenHomework: () => void;
   onBack: () => void;
   onMetaUpdated: (updated: PdfMeta) => void;
@@ -176,6 +184,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   navigationRef,
   onSaveHomeworkPage,
   onCompleteHomeworkPage,
+  onPageShown,
   onOpenHomework,
   onBack,
   onMetaUpdated,
@@ -248,8 +257,16 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const panStateRef = useRef<{ startX: number; startY: number; scrollLeft: number; scrollTop: number } | null>(null);
 
   useEffect(() => {
-    latestMetaRef.current = pdf;
+    // The library's copy may change, such as with a homework time, before a new page position is saved.
+    const { lastPage, maxPageReached, lastOpenedAt } = latestMetaRef.current;
+    latestMetaRef.current = unsavedProgressRef.current === null ? pdf : { ...pdf, lastPage, maxPageReached, lastOpenedAt };
   }, [pdf]);
+
+  useEffect(() => {
+    if (!pageDocument) return;
+    onPageShown({ pdfId: pdf.id, page: currentPage });
+    return () => onPageShown(null);
+  }, [currentPage, onPageShown, pageDocument, pdf.id]);
 
   // Flush pending IndexedDB writes immediately
   const flushSaves = useCallback(async () => {
@@ -964,8 +981,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const completeCurrentHomeworkPage = async () => {
     setCompletingHomework(true);
     try {
-      const saved = await onCompleteHomeworkPage(pdf.id, currentPage);
-      onNotify(saved ? `Page ${currentPage} marked complete.` : 'Could not mark the page complete. Try again.');
+      await onCompleteHomeworkPage(pdf.id, currentPage);
     } finally {
       setCompletingHomework(false);
     }

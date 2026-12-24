@@ -15,6 +15,8 @@ import { GeovannaSprite, preloadGeovannaPoses } from './GeovannaSprite';
 export interface StudyTimerControls {
   /** Pauses a running timer, and says whether there was one. */
   pause: () => boolean;
+  /** Records the time counted so far, without waiting for the next save. */
+  flush: () => void;
 }
 
 interface GeovannaCompanionProps {
@@ -28,7 +30,9 @@ interface GeovannaCompanionProps {
   onOpenHomework: () => void;
   /** The book being read, or '' for none. */
   pdfId: string;
-  onStudied: (pdfId: string, ms: number) => void;
+  /** The page on screen in that book, or 0 for none. */
+  page: number;
+  onStudied: (pdfId: string, page: number, ms: number) => void;
   onOpenStudyTime: () => void;
   onNotify: (message: string) => void;
 }
@@ -103,7 +107,7 @@ function AwayMinutesField({ value, onChange }: { value: number; onChange: (minut
 }
 
 export function GeovannaCompanion({
-  unfinished, reaction, preferences: prefs, onPreferencesChange, quiet, onQuietChange, onOpenHomework, pdfId, onStudied,
+  unfinished, reaction, preferences: prefs, onPreferencesChange, quiet, onQuietChange, onOpenHomework, pdfId, page, onStudied,
   onOpenStudyTime, onNotify, timerRef,
 }: GeovannaCompanionProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -115,8 +119,8 @@ export function GeovannaCompanion({
   const gesture = useRef<DragGesture | null>(null);
   const suppressPointerClick = useRef(false);
   const subdued = quiet || prefs.hidden;
-  const timer = useStudySession({ awayMinutes: prefs.awayMinutes, desktopReminders: prefs.desktopReminders, quiet: subdued, pdfId, onStudied });
-  useImperativeHandle(timerRef, () => ({ pause: timer.pause }));
+  const timer = useStudySession({ awayMinutes: prefs.awayMinutes, desktopReminders: prefs.desktopReminders, quiet: subdued, pdfId, page, onStudied });
+  useImperativeHandle(timerRef, () => ({ pause: timer.pause, flush: timer.flush }));
   const time = formatStudyTime(timer.elapsedMs);
   const timerAction = timer.active ? 'Pause session' : timer.hasSession ? 'Resume session' : 'Start session';
   const TimerActionIcon = timer.active ? Pause : Play;

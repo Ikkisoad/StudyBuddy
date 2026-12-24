@@ -9,7 +9,7 @@ A local-first web app for studying Japanese with PDFs and manga. Read, write or 
 - **Automatic Last-Page Tracking** — Resume where you left off in single-page or continuous scroll mode.
 - **Page Annotations** — Use the pressure-sensitive **Pen**, translucent **Highlighter**, draggable **Text Notes** with Japanese IME support, and drag **Eraser**. Once you have used a pen, a finger scrolls the page instead of drawing; a button in the toolbar changes that. Undo or redo changes per page and toggle ink visibility for self-testing.
 - **Answer Sheets** — Open **Answers** to annotate a blank sheet for the current page. Answers save automatically and are included in study backups.
-- **Homework** — Open **Homework**, choose a book and add pages (such as `12-15, 18`), or save the page you are reading from the toolbar. Tick pages off as you finish them, and **Clear done pages** takes the ticked ones off the list. Opening a page from the list pauses a running study timer; ticking one off doesn't.
+- **Homework** — Open **Homework**, choose a book and add pages (such as `12-15, 18`), or save the page you are reading from the toolbar. Tick pages off as you finish them, and **Clear done pages** takes the ticked ones off the list. Opening a page from the list pauses a running study timer; ticking one off doesn't. While the timer runs with a homework page open, the time is added to that page until you tick it, and the list shows it beside each page, with each book's total.
 - **Geovanna** — A study companion with a timer. Click her to change her size, or drag her anywhere. When you have been away from the tab for a while, she pauses the timer and calls you back; you type after how many minutes (1 to 240), or keep the timer running.
 - **Study Time** — What the timer counts is kept for each day and each book. **Studied today** in the library shows today, this week and every book.
 - **Dictionary** — Select words in a PDF or a note and press **Look up**, or type them in **Dictionary**. A conjugated verb or adjective (かぶります, 高かった) also finds its dictionary form, and several words parted by commas or spaces are each looked up. It uses [Renshuu](https://www.renshuu.org). It needs your own API key, saved in the library's **Renshuu** tab. The key is kept encrypted in this browser, is sent only to Renshuu, and is never part of a backup.
@@ -18,7 +18,7 @@ A local-first web app for studying Japanese with PDFs and manga. Read, write or 
 
 ### What a backup holds
 
-Titles, tabs, progress, bookmarks, homework, study time and everything you wrote. It does **not** hold the PDFs and images themselves, so keep your own copies. After restoring in a new browser, add each file again and its notes come back by themselves.
+Titles, tabs, progress, bookmarks, homework and the time spent on it, study time and everything you wrote. It does **not** hold the PDFs and images themselves, so keep your own copies. After restoring in a new browser, add each file again and its notes come back by themselves.
 
 Your library belongs to one browser and one address, `http://localhost:5173`. Clearing that browser's site data deletes it.
 

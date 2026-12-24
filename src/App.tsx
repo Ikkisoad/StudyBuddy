@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GeovannaCompanion, type StudyTimerControls } from './components/GeovannaCompanion';
 import { HomeworkDialog } from './components/HomeworkDialog';
 import { LibraryView } from './components/LibraryView';
-import { ReaderView, type HomeworkPageRequest, type ReaderNavigation } from './components/ReaderView';
+import { ReaderView, type HomeworkPageRequest, type ReaderNavigation, type ShownPage } from './components/ReaderView';
 import { StudyTimeDialog } from './components/StudyTimeDialog';
 import { useGeovannaPreferences } from './hooks/useGeovannaPreferences';
 import {
@@ -13,6 +13,7 @@ import {
   listPdfs,
   listStudyTime,
   listTabs,
+  saveHomeworkTime,
   saveNewDocument,
   saveStudyTime,
   saveTabs,
@@ -29,7 +30,7 @@ import type { HomeworkChange, HomeworkReaction } from './lib/homework';
 import { prepareImagePages } from './lib/imageDocument';
 import { readReaderZoom, storeReaderZoom, type ReaderZoom } from './lib/readerZoom';
 import { loadRenshuuKey, storeRenshuuKey } from './lib/renshuuKey';
-import { addToStudyTime, studyDay } from './lib/studyTime';
+import { addToStudyTime, formatStudyDuration, studyDay } from './lib/studyTime';
 import { askToInstall, keepForOffline, watchInstallWay, type InstallWay } from './lib/installedApp';
 import { saveLeftWork } from './lib/unsaved';
 import { checkStudyBackup } from './lib/backup';
@@ -60,6 +61,8 @@ export const App: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
   const readerNavigation = useRef<ReaderNavigation>(null);
   const studyTimeFailed = useRef(false);
+  const homeworkTimeFailed = useRef(false);
+  const [shownPage, setShownPage] = useState<ShownPage | null>(null);
   const studyTimer = useRef<StudyTimerControls>(null);
   const activePdf = pdfs.find((pdf) => pdf.id === readerLocation?.pdfId);
   const homeworkGroups = useMemo(() => pdfs
@@ -279,7 +282,7 @@ export const App: React.FC = () => {
       : p));
   }, []);
 
-  const keepStudyTime = useCallback((pdfId: string, ms: number) => {
+  const keepStudyTime = useCallback((pdfId: string, page: number, ms: number) => {
     const day = studyDay(new Date());
     saveStudyTime(day, pdfId, ms).then(() => {
       studyTimeFailed.current = false;
@@ -289,6 +292,16 @@ export const App: React.FC = () => {
       // It is saved every few seconds: say it once.
       if (!studyTimeFailed.current) showToast('Could not save your study time.');
       studyTimeFailed.current = true;
+    });
+    if (!page) return;
+    // Its own save: it must not touch Geovanna's reaction to a tick.
+    saveHomeworkTime(pdfId, page, ms).then((homeworkPages) => {
+      homeworkTimeFailed.current = false;
+      if (homeworkPages) setPdfs((previous) => previous.map((pdf) => pdf.id === pdfId ? { ...pdf, homeworkPages } : pdf));
+    }, (error) => {
+      console.error('Failed to save the homework time', error);
+      if (!homeworkTimeFailed.current) showToast('Could not save the time on your homework page.');
+      homeworkTimeFailed.current = true;
     });
   }, [showToast]);
 
@@ -308,12 +321,18 @@ export const App: React.FC = () => {
     setReaderLocation(null);
   };
 
+  /** Returns null when nothing was saved, or the time on the page this ticked, 0 for none. */
   const handleHomeworkChange = async (pdfId: string, change: HomeworkChange) => {
+    // The time so far goes where it was spent, before a tick closes the page to it.
+    studyTimer.current?.flush();
     try {
       const result = await updateHomework(pdfId, change);
-      if (!result) return false;
+      if (!result) return null;
+      let ms = 0;
       setPdfs((previous) => previous.map((pdf) => pdf.id === pdfId ? { ...pdf, homeworkPages: result.homeworkPages } : pdf));
-      if (result.newlyCompleted) {
+      if (result.newlyCompleted && change.type === 'set-done') {
+        ms = result.homeworkPages.find((item) => item.page === change.page)?.ms ?? 0;
+        if (ms) showToast(`Page ${change.page} done in ${formatStudyDuration(ms)}.`);
         const hasUnfinished = result.homeworkPages.some((item) => !item.done) ||
           homeworkGroups.some((pdf) => pdf.id !== pdfId && pdf.homeworkPages?.some((item) => !item.done));
         setHomeworkReaction((previous) => ({
@@ -323,11 +342,17 @@ export const App: React.FC = () => {
       } else {
         setHomeworkReaction(null);
       }
-      return true;
+      return { ms };
     } catch (error) {
       console.error('Failed to save homework', error);
-      return false;
+      return null;
     }
+  };
+
+  const completeHomeworkPage = async (pdfId: string, page: number) => {
+    const saved = await handleHomeworkChange(pdfId, { type: 'set-done', page, done: true });
+    if (!saved) showToast('Could not mark the page complete. Try again.');
+    else if (!saved.ms) showToast(`Page ${page} marked complete.`);
   };
 
   const handleClearDoneHomework = async () => {
@@ -427,7 +452,8 @@ export const App: React.FC = () => {
           homeworkPageRequest={readerLocation?.request}
           navigationRef={readerNavigation}
           onSaveHomeworkPage={(pdfId, page) => void saveCurrentHomeworkPage(pdfId, page)}
-          onCompleteHomeworkPage={(pdfId, page) => handleHomeworkChange(pdfId, { type: 'set-done', page, done: true })}
+          onCompleteHomeworkPage={completeHomeworkPage}
+          onPageShown={setShownPage}
           onOpenHomework={openHomework}
           onBack={() => setReaderLocation(null)}
           onMetaUpdated={handleMetaUpdated}
@@ -474,6 +500,7 @@ export const App: React.FC = () => {
         onQuietChange={setGeovannaQuiet}
         onOpenHomework={openHomework}
         pdfId={activePdf?.id ?? ''}
+        page={shownPage && shownPage.pdfId === activePdf?.id ? shownPage.page : 0}
         onStudied={keepStudyTime}
         onOpenStudyTime={() => setStudyTimeOpen(true)}
         onNotify={showToast}
@@ -486,7 +513,7 @@ export const App: React.FC = () => {
           activePdfId={activePdf?.id}
           reaction={homeworkReaction}
           showGeovanna={!geovannaPreferences.hidden && !geovannaQuiet}
-          onChange={handleHomeworkChange}
+          onChange={async (pdfId, change) => Boolean(await handleHomeworkChange(pdfId, change))}
           onClearDone={handleClearDoneHomework}
           onOpenPage={openHomeworkPage}
           onDismiss={() => setHomeworkOpen(false)}

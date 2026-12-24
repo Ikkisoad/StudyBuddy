@@ -1,7 +1,8 @@
 import { type FormEvent, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ArrowRight, ClipboardList, Plus, X } from 'lucide-react';
-import { parseHomeworkPages, type HomeworkChange, type HomeworkReaction } from '../lib/homework';
+import { parseHomeworkPages, totalHomeworkTime, type HomeworkChange, type HomeworkReaction } from '../lib/homework';
+import { formatStudyDuration } from '../lib/studyTime';
 import type { PdfMeta } from '../types';
 import { GeovannaSprite } from './GeovannaSprite';
 
@@ -207,11 +208,21 @@ export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovan
             Clear done pages
           </button>
         ))}
+        {groups.length > 0 && (
+          <p className="text-xs text-ink-muted">Time on a page is counted while the study timer runs with that page open.</p>
+        )}
         {groups.map((pdf) => (
           <section key={pdf.id} aria-label={pdf.title} className="min-w-0 overflow-hidden rounded-xl border border-border-warm">
-            <h3 className="wrap-anywhere bg-washi px-3 py-2 text-sm font-semibold">{pdf.title}</h3>
+            <h3 className="flex flex-wrap items-baseline justify-between gap-x-3 bg-washi px-3 py-2 text-sm font-semibold">
+              <span className="min-w-0 wrap-anywhere">{pdf.title}</span>
+              {totalHomeworkTime(pdf.homeworkPages ?? []) > 0 && (
+                <span className="text-xs font-normal text-ink-muted tabular-nums">
+                  {formatStudyDuration(totalHomeworkTime(pdf.homeworkPages ?? []))} in total
+                </span>
+              )}
+            </h3>
             <ul className="divide-y divide-border-warm">
-              {pdf.homeworkPages?.map(({ page, done }) => (
+              {pdf.homeworkPages?.map(({ page, done, ms }) => (
                 <li key={page} className="flex items-center gap-2 px-3 py-1.5">
                   <input
                     type="checkbox"
@@ -226,10 +237,13 @@ export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovan
                     disabled={pending}
                     aria-label={`Open ${pdf.title}, page ${page}`}
                     onClick={() => void openPage(pdf.id, page)}
-                    className={`mr-auto rounded px-2 py-1 text-sm hover:bg-washi hover:text-hanko ${done ? 'text-ink-muted line-through' : 'text-ink'}`}
+                    className={`rounded px-2 py-1 text-sm hover:bg-washi hover:text-hanko ${done ? 'text-ink-muted line-through' : 'text-ink'}`}
                   >
                     Page {page}
                   </button>
+                  <span className="mr-auto text-xs text-ink-muted tabular-nums">
+                    {ms ? `${formatStudyDuration(ms)}${done ? '' : ' so far'}` : ''}
+                  </span>
                   <button
                     type="button"
                     disabled={pending}

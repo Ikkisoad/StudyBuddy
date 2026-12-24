@@ -7,14 +7,16 @@ interface StudySessionOptions {
   quiet: boolean;
   /** The book being read, or '' for none. */
   pdfId: string;
-  /** Called every few seconds with newly studied time, and at once when the timer or the book stops. */
-  onStudied: (pdfId: string, ms: number) => void;
+  /** The page on screen in that book, or 0 for none. */
+  page: number;
+  /** Called every few seconds with newly studied time, and at once when the timer, the book or the page changes. */
+  onStudied: (pdfId: string, page: number, ms: number) => void;
 }
 
 /** At most this much is lost when the page closes with the timer running. */
 const RECORD_EVERY_MS = 5000;
 
-export function useStudySession({ awayMinutes, desktopReminders, quiet, pdfId, onStudied }: StudySessionOptions) {
+export function useStudySession({ awayMinutes, desktopReminders, quiet, pdfId, page, onStudied }: StudySessionOptions) {
   const [session, setSession] = useState<StudySession | null>(null);
   const sessionRef = useRef(session);
   const [now, setNow] = useState(Date.now);
@@ -23,6 +25,7 @@ export function useStudySession({ awayMinutes, desktopReminders, quiet, pdfId, o
   const pausedForAway = session?.pausedForAway ?? false;
 
   const pdfIdRef = useRef(pdfId);
+  const pageRef = useRef(page);
   const onStudiedRef = useRef(onStudied);
   const recorded = useRef({ total: 0, at: 0 });
 
@@ -36,14 +39,18 @@ export function useStudySession({ awayMinutes, desktopReminders, quiet, pdfId, o
     recorded.current.at = Date.now();
     if (ms <= 0) return;
     recorded.current.total = total;
-    onStudiedRef.current(pdfIdRef.current, ms);
+    onStudiedRef.current(pdfIdRef.current, pageRef.current, ms);
   }, []);
 
-  // Time up to a change of book belongs to the book before it.
+  // Time up to a change of book or page belongs to the one before it.
   useEffect(() => {
     pdfIdRef.current = pdfId;
+    pageRef.current = page;
     return () => record(sessionRef.current);
-  }, [pdfId, record]);
+  }, [pdfId, page, record]);
+
+  /** Records the time so far now, before something changes where it would go. */
+  const flush = () => record(sessionRef.current);
 
   const publish = useCallback((next: StudySession | null) => {
     if (next?.startedAt === null) record(next);
@@ -163,6 +170,6 @@ export function useStudySession({ awayMinutes, desktopReminders, quiet, pdfId, o
 
   return {
     active, hasSession: session !== null, pausedForAway, keepRunning,
-    elapsedMs: studyElapsed(session, now), startOrResume, pause, end, changeKeepRunning,
+    elapsedMs: studyElapsed(session, now), startOrResume, pause, flush, end, changeKeepRunning,
   };
 }

@@ -7,7 +7,9 @@ import { lookUpTerm, splitTerms } from '../src/lib/dictionaryLookup.ts';
 import { parseDefinitions } from '../src/lib/renshuu.ts';
 import { lookupText } from '../src/lib/selection.ts';
 import { getProgressPercent, getStudyStatus } from '../src/lib/format.ts';
-import { changeHomeworkPages, parseHomeworkPages, unfinishedPages } from '../src/lib/homework.ts';
+import {
+  changeHomeworkPages, keepLongerTimes, parseHomeworkPages, timeHomeworkPage, totalHomeworkTime, unfinishedPages,
+} from '../src/lib/homework.ts';
 import { hitTestStroke } from '../src/lib/ink.ts';
 import { formatStudyTime, pauseStudySession, startStudySession, studyElapsed, updateStudyFocus } from '../src/lib/studySession.ts';
 import { cleanFileNameToTitle, deriveProperTitle } from '../src/lib/titleUtils.ts';
@@ -27,6 +29,34 @@ test('homework changes keep what was done', () => {
   assert.deepEqual(changeHomeworkPages(start, { type: 'add', pages: [3, 2, 99] }, 10), [{ page: 2, done: false }, { page: 3, done: true }]);
   assert.deepEqual(changeHomeworkPages(start, { type: 'set-done', page: 3, done: false }, 10), [{ page: 3, done: false }]);
   assert.deepEqual(changeHomeworkPages(start, { type: 'remove', page: 3 }, 10), []);
+});
+
+test('only an unticked homework page collects time', () => {
+  const pages = [{ page: 2, done: false }, { page: 3, done: true, ms: 50 }];
+  const once = timeHomeworkPage(pages, 2, 100);
+  assert.deepEqual(once, [{ page: 2, done: false, ms: 100 }, { page: 3, done: true, ms: 50 }]);
+  assert.equal(timeHomeworkPage(once, 2, 5)[0].ms, 105);
+  assert.equal(timeHomeworkPage(pages, 3, 100), null, 'ticked');
+  assert.equal(timeHomeworkPage(pages, 4, 100), null, 'not homework');
+  assert.equal(totalHomeworkTime(once), 150);
+  assert.equal(totalHomeworkTime([]), 0);
+});
+
+test('a homework time survives ticking, unticking and adding pages, and goes with its page', () => {
+  const start = [{ page: 2, done: false, ms: 100 }];
+  const ticked = changeHomeworkPages(start, { type: 'set-done', page: 2, done: true }, 10);
+  assert.deepEqual(ticked, [{ page: 2, done: true, ms: 100 }]);
+  const unticked = changeHomeworkPages(ticked, { type: 'set-done', page: 2, done: false }, 10);
+  assert.equal(timeHomeworkPage(unticked, 2, 1)[0].ms, 101);
+  assert.equal(changeHomeworkPages(start, { type: 'add', pages: [1, 2] }, 10)[1].ms, 100);
+  assert.deepEqual(changeHomeworkPages(start, { type: 'remove', page: 2 }, 10), []);
+});
+
+test('a restore keeps the longer time of each page, never the sum', () => {
+  const restored = [{ page: 1, done: true, ms: 100 }, { page: 2, done: false, ms: 900 }, { page: 3, done: false }, { page: 4, done: false }];
+  const here = [{ page: 1, done: false, ms: 500 }, { page: 2, done: false, ms: 200 }, { page: 3, done: false, ms: 7 }, { page: 9, done: false, ms: 9 }];
+  assert.deepEqual(keepLongerTimes(restored, here),
+    [{ page: 1, done: true, ms: 500 }, { page: 2, done: false, ms: 900 }, { page: 3, done: false, ms: 7 }, { page: 4, done: false }]);
 });
 
 test('the study timer stops at the moment you left', () => {

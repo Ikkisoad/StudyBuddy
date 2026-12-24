@@ -46,7 +46,6 @@ The queue at a glance, in its order.
 **Tier B**
 
 **Tier C**
-- N33 (M) - how long each homework page took (after N30, N31)
 
 **Tier D**
 - N34 (M) - Google Translate in the reader (after N29)
@@ -106,13 +105,7 @@ timer, storage and the backup, so it is in C. Translation (N34) is a new feature
 
 #### C. Bigger improvements
 - N18. Big PDFs open with less memory. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n18)).
-- <a id="n33"></a>N33. **How long each homework page took (M).** Added 23 December 2026, from the dashboard:
-  "Would be interesting to see how much time I took to complete a homework".
-  - The time the timer counts while a homework page is open is added to that page until it is ticked
-    done. **Homework** shows it beside each page, and each book's total.
-  - It is kept in the library and in backups.
-  - **Done when:** a page worked on with the timer shows its time in the list after a reload and
-    after a restore.
+- N33. How long each homework page took. ✅ Built 23 December 2026 ([notes](docs/roadmap-built.md#n33)).
 
 #### D. New features (last)
 - N22. Look up words selected in a PDF. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n22)).

@@ -32,6 +32,25 @@ export function unfinishedPages(pages: HomeworkPage[]): HomeworkPage[] {
   return pages.filter((item) => !item.done);
 }
 
+/** Adds studied time to a page. Null when the page doesn't collect it: not homework, or ticked. */
+export function timeHomeworkPage(pages: HomeworkPage[], page: number, ms: number): HomeworkPage[] | null {
+  if (!pages.some((item) => item.page === page && !item.done)) return null;
+  return pages.map((item) => item.page === page ? { ...item, ms: (item.ms ?? 0) + ms } : item);
+}
+
+/** A restored list, where each page keeps the longer of its two times. Never added up. */
+export function keepLongerTimes(restored: HomeworkPage[], here: HomeworkPage[]): HomeworkPage[] {
+  const times = new Map(here.map((item) => [item.page, item.ms ?? 0]));
+  return restored.map((item) => {
+    const ms = Math.max(item.ms ?? 0, times.get(item.page) ?? 0);
+    return ms ? { ...item, ms } : item;
+  });
+}
+
+export function totalHomeworkTime(pages: HomeworkPage[]): number {
+  return pages.reduce((total, { ms = 0 }) => total + ms, 0);
+}
+
 export function changeHomeworkPages(
   previous: HomeworkPage[],
   change: HomeworkChange,

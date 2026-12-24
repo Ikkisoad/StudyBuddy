@@ -35,7 +35,8 @@ function isBook(value: unknown): value is BackupBook {
     isOptional(value.bookmarks, (pages) => isListOf(pages, isPage)) &&
     isOptional(value.annotatedPages, (pages) => isListOf(pages, isPage)) &&
     isOptional(value.homeworkPages, (items) => isListOf(items, (item) =>
-      isRecord(item) && isPage(item.page) && typeof item.done === 'boolean'));
+      isRecord(item) && isPage(item.page) && typeof item.done === 'boolean' &&
+      isOptional(item.ms, (ms) => isNumber(ms) && ms >= 0)));
 }
 
 function isAnnotation(value: unknown): value is Annotation {
