@@ -49,6 +49,8 @@ npm run build       # typecheck, then a production build into dist/
 | `src/lib/ink.ts` | Drawing and erasing strokes, and drawing notes for the PNG export |
 | `src/lib/homework.ts`, `studySession.ts`, `studyTime.ts`, `format.ts`, `titleUtils.ts` | Pure rules, with no browser needed |
 | `src/lib/renshuu.ts`, `renshuuKey.ts` | The Renshuu dictionary API; its encrypted key |
+| `src/lib/dictionaryLookup.ts`, `deconjugate.ts` | The words in a dictionary search, and the dictionary forms to ask for |
+| `src/components/DictionarySidebar.tsx`, `TextTranslation.tsx`, `src/lib/translate.ts` | The dictionary panel, and translating its text |
 | `src/lib/installedApp.ts`, `pwa/`, `public/manifest.webmanifest` | The app on a phone: installing, offline use, updates |
 | `tests/` | The tests, and what runs them |
 | `public/` | PDF.js's own character maps, fonts and decoders, with their licences |

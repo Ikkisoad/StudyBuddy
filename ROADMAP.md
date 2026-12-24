@@ -120,8 +120,8 @@ timer, storage and the backup, so it is in C. Translation (N34) is a new feature
 ### Loose ends
 Bugs and gaps found while building something else, not fixed on the way.
 
-- The Renshuu lookup has not been tried against the real service: whether it accepts calls from a
-  browser page is for you to check with your key.
+- Renshuu answered your search of 23 December without definitions. Why is a guess (N29 now reads them
+  in more shapes): no one has seen the real answer yet.
 - With the pen, a stroke can't begin on top of a text note on a PDF page: the note takes the press.
   On an answer sheet it can. Drawing on both would mean moving notes only with the other tools.
 - Pressing **Update** in the installed app reloads its other windows too, so a book being added in
@@ -133,6 +133,7 @@ Bugs and gaps found while building something else, not fixed on the way.
 - The dictionary looks for a word's dictionary form in the first page of Renshuu's answer only. If
   it turns out that a common word is on a later page, it is missed.
 - Geovanna can cover the last result in the dictionary panel until she is dragged away.
+- At phone width the close button of **Homework** drops to a line of its own.
 
 ## Later
 Ideas outside the queue, not to be started until you say so.
