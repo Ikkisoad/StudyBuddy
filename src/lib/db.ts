@@ -14,7 +14,7 @@ const STORE_ANNOTATIONS = 'annotations';
 const STORE_STUDY_TIME = 'studyTime';
 const STORE_TABS = 'tabs';
 
-/** A PDF is a Blob, so it can be read in parts. A folder is a list of its images. */
+/** A PDF or a text file is a Blob, so a PDF can be read in parts. A folder is a list of its images. */
 type DocumentData = Blob | ImagePage[];
 
 interface DocumentFileRecord {

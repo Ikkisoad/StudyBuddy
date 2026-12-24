@@ -47,8 +47,9 @@ import {
 import { holdBook } from '../lib/bookLock';
 import { openImageDocument } from '../lib/imageDocument';
 import { MAX_READER_ZOOM, MIN_READER_ZOOM, type ReaderZoom } from '../lib/readerZoom';
-import type { ReadingDocument } from '../lib/readingDocument';
+import { clampViewportScale, type ReadingDocument } from '../lib/readingDocument';
 import { selectionInside } from '../lib/selection';
+import { openTextDocument, readText } from '../lib/textDocument';
 import { leaveUnsaved, saveLeftWork } from '../lib/unsaved';
 import { DictionarySidebar, type DictionaryLookup } from './DictionarySidebar';
 import { EditableTitle } from './EditableTitle';
@@ -192,6 +193,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 }) => {
   const [pageDocument, setPageDocument] = useState<ReadingDocument | null>(null);
   const hasImagePages = pdf.sourceType === 'images';
+  const isTextFile = pdf.sourceType === 'text';
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -210,7 +212,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
 
   // Tool state
-  const [tool, setTool] = useState<ToolType>('pen');
+  // A text is there to be read: extensions that show readings under the mouse need to reach its words.
+  const [tool, setTool] = useState<ToolType>(isTextFile ? 'select' : 'pen');
   const [penColor, setPenColor] = useToolColor('pen', PEN_COLORS[1].color);
   const [penWidth, setPenWidth] = useState(PEN_WIDTHS[1].value);
   const [highlighterColor, setHighlighterColor] = useToolColor('highlighter', HIGHLIGHTER_COLORS[0].color);
@@ -227,7 +230,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [answersOpen, setAnswersOpen] = useState(false);
   const [answersActive, setAnswersActive] = useState(false);
   const [answerWidth, setAnswerWidth] = useState(360);
-  const [viewMode, setViewMode] = useState<ViewMode>('single');
+  // Scrolling has the whole text on the page at once, so an extension adds all its furigana in one go.
+  const [viewMode, setViewMode] = useState<ViewMode>(isTextFile ? 'continuous' : 'single');
   const [viewportSize, setViewportSize] = useState({ width: 900, height: 700 });
   const [confirmClearPage, setConfirmClearPage] = useState(false);
   const [spacePanning, setSpacePanning] = useState(false);
@@ -418,7 +422,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         }
 
         let doc: ReadingDocument;
-        if (data instanceof Blob) {
+        if (data instanceof Blob && isTextFile) {
+          problem = 'Unable to open this text file.';
+          doc = openTextDocument(await readText(data));
+        } else if (data instanceof Blob) {
           problem = 'A part of StudyBuddy could not be loaded. Check that StudyBuddy is still running, then reload the page.';
           const { loadPdfDocument } = await import('../lib/pdf');
           problem = 'Unable to open this PDF. It may be corrupted or password-protected.';
@@ -571,6 +578,21 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setConfirmClearPage(false);
   }, [activeAnnotationPage]);
 
+  /** Scrolls to a page. This isn't the user turning pages, so for a moment it doesn't count as that. */
+  const scrollToPage = useCallback((page: number) => {
+    const desk = scrollContainerRef.current;
+    const target = desk?.querySelector<HTMLElement>(`[data-page-number="${page}"]`);
+    if (!desk || !target) return;
+    programmaticScrollRef.current = true;
+    target.scrollIntoView({ behavior: 'auto', block: 'start' });
+    const settledAt = desk.scrollTop;
+    window.setTimeout(() => {
+      programmaticScrollRef.current = false;
+      // The user has scrolled on meanwhile: find their page now.
+      if (desk.scrollTop !== settledAt) desk.dispatchEvent(new Event('scroll'));
+    }, 120);
+  }, []);
+
   // Jump to a specific page
   const goToPage = useCallback(
     (target: number, options?: { immediateSave?: boolean }) => {
@@ -584,22 +606,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       });
       persistCurrentPage(clamped, options?.immediateSave ?? true);
 
-      if (viewMode === 'continuous' && scrollContainerRef.current) {
-        const el = scrollContainerRef.current.querySelector<HTMLElement>(
-          `[data-page-number="${clamped}"]`
-        );
-        if (el) {
-          programmaticScrollRef.current = true;
-          el.scrollIntoView({ behavior: 'auto', block: 'start' });
-          window.setTimeout(() => {
-            programmaticScrollRef.current = false;
-          }, 120);
-        }
+      if (viewMode === 'continuous') {
+        scrollToPage(clamped);
       } else if (viewMode === 'single' && scrollContainerRef.current) {
         scrollContainerRef.current.scrollTop = 0;
       }
     },
-    [pageCount, pageDocument, persistCurrentPage, viewMode]
+    [pageCount, pageDocument, persistCurrentPage, scrollToPage, viewMode]
   );
 
   useEffect(() => {
@@ -613,19 +626,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     if (loading || !pageDocument || viewMode !== 'continuous') return;
     if (didInitialScrollRef.current) return;
     didInitialScrollRef.current = true;
-    window.requestAnimationFrame(() => {
-      const el = scrollContainerRef.current?.querySelector<HTMLElement>(
-        `[data-page-number="${currentPage}"]`
-      );
-      if (el) {
-        programmaticScrollRef.current = true;
-        el.scrollIntoView({ behavior: 'auto', block: 'start' });
-        window.setTimeout(() => {
-          programmaticScrollRef.current = false;
-        }, 120);
-      }
-    });
-  }, [loading, pageDocument, viewMode, currentPage]);
+    window.requestAnimationFrame(() => scrollToPage(currentPage));
+  }, [loading, pageDocument, viewMode, currentPage, scrollToPage]);
 
   // Track visible page in continuous scroll mode
   const handleDeskScroll = useCallback(() => {
@@ -912,12 +914,21 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   // Export the current page with its annotations.
   const exportCurrentPagePng = async () => {
-    const srcCanvas = pageCanvasesRef.current.get(currentPage);
+    await document.fonts.ready;
+    let srcCanvas = pageCanvasesRef.current.get(currentPage);
+    if (pageDocument?.placeText) {
+      // A text page has no picture of its own: it is drawn as it looks now, with its furigana.
+      const page = await pageDocument.getPage(currentPage);
+      const scale = clampViewportScale(page.width, page.height, displayWidth / page.width * Math.max(2, window.devicePixelRatio));
+      srcCanvas = document.createElement('canvas');
+      srcCanvas.width = Math.floor(page.width * scale);
+      srcCanvas.height = Math.floor(page.height * scale);
+      await page.render(srcCanvas, scale).promise;
+    }
     if (!srcCanvas) {
       onNotify('Wait for the page to finish rendering before exporting.');
       return;
     }
-    await document.fonts.ready;
     const out = document.createElement('canvas');
     out.width = srcCanvas.width;
     out.height = srcCanvas.height;
@@ -1609,7 +1620,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     pageNum >= renderedRange.start && pageNum <= renderedRange.end;
                   const aspect = pageAspects[pageNum - 1] ?? currentAspect;
                   // Only pages near the screen get canvases: a whole book of them needs gigabytes.
-                  if (!inWindow) {
+                  // A text page keeps its text, so furigana added to it stays.
+                  if (!inWindow && !pageDocument.placeText) {
                     return (
                       <div
                         key={pageNum}
@@ -1624,6 +1636,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       key={pageNum}
                       pageDocument={pageDocument}
                       pageNumber={pageNum}
+                      near={inWindow}
                       displayWidth={displayWidth}
                       aspectRatio={aspect}
                       annotations={annotationsByPage.get(pageNum) ?? EMPTY_ANNOTATIONS}

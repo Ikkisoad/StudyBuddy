@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, GripHorizontal, Search, Trash2 } from 'lucide-react';
 import type {
   Annotation,
@@ -34,6 +34,8 @@ interface PdfPageSurfaceProps {
   /** Omit to draw on the blank answer sheet for this page. */
   pageDocument?: ReadingDocument;
   pageNumber: number;
+  /** False for a page far from the screen: it keeps its text but has no canvases, which take a lot of memory. */
+  near?: boolean;
   /** CSS display width in pixels */
   displayWidth: number;
   /** Natural page aspect ratio (height / width) */
@@ -79,6 +81,7 @@ const PALM_REST_MS = 500;
 export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
   pageDocument,
   pageNumber,
+  near = true,
   displayWidth,
   aspectRatio,
   annotations,
@@ -145,6 +148,19 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
       return () => registerCanvas(pageNumber, null);
     }
   }, [pageNumber, registerCanvas, renderedKey, renderError]);
+
+  const showsText = Boolean(pageDocument?.placeText);
+  useLayoutEffect(() => {
+    if (textLayerRef.current) pageDocument?.placeText?.(pageNumber, textLayerRef.current);
+  }, [pageDocument, pageNumber]);
+
+  // A stroke doesn't outlive its canvas.
+  useEffect(() => {
+    if (near) return;
+    activePointerRef.current = null;
+    activeStrokeRef.current = null;
+    erasingRef.current = false;
+  }, [near]);
 
   // Render the page beneath the annotation layers.
   useEffect(() => {
@@ -252,7 +268,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
       return;
     }
     renderAnnotationsToCanvas(ctx, annotations, pixelW, pixelH);
-  }, [annotations, annotationsVisible, displayWidth, displayHeight, dpr]);
+  }, [annotations, annotationsVisible, displayWidth, displayHeight, dpr, near]);
 
   const getNormalizedPoint = useCallback((e: React.PointerEvent): StrokePoint => {
     const rect = containerRef.current!.getBoundingClientRect();
@@ -554,7 +570,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
 
   // Offer the dictionary next to words selected in the page's own text.
   useEffect(() => {
-    if (!pageDocument || tool !== 'select') return;
+    if (!pageDocument || !near || tool !== 'select') return;
     const syncSelection = () => {
       if (lookupPressed.current) return;
       const selected = selectionInside(textLayerRef.current);
@@ -572,7 +588,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
       document.removeEventListener('selectionchange', syncSelection);
       setPageSelection(null);
     };
-  }, [pageDocument, tool, displayWidth]);
+  }, [pageDocument, near, tool, displayWidth]);
 
   /** Pressing a lookup button must not clear the selection it looks up. */
   const keepSelection = {
@@ -597,7 +613,9 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
       }}
       className="relative bg-white paper-shadow rounded-[3px] select-none shrink-0 overflow-hidden"
     >
-      {pageDocument && (
+      {showsText ? (
+        <div ref={textLayerRef} className={`text-page ${isInteractiveInk ? 'disabled' : ''}`} />
+      ) : pageDocument && (
         <>
           <canvas
             ref={pageCanvasRef}
@@ -613,26 +631,30 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
       )}
 
       {/* Committed annotations ink canvas */}
-      <canvas
-        ref={inkCanvasRef}
-        style={{ width: '100%', height: '100%' }}
-        className="absolute inset-0 pointer-events-none z-[3]"
-      />
+      {near && (
+        <canvas
+          ref={inkCanvasRef}
+          style={{ width: '100%', height: '100%' }}
+          className="absolute inset-0 pointer-events-none z-[3]"
+        />
+      )}
 
       {/* Live in-progress stroke + pointer input capture canvas */}
-      <canvas
-        ref={liveCanvasRef}
-        style={{
-          width: '100%',
-          height: '100%',
-          touchAction: isInteractiveInk ? 'none' : 'auto',
-        }}
-        className={`absolute inset-0 z-[4] ${isInteractiveInk ? 'pointer-events-auto' : 'pointer-events-none'} ${cursorClass}`}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={finishPointer}
-        onPointerCancel={finishPointer}
-      />
+      {near && (
+        <canvas
+          ref={liveCanvasRef}
+          style={{
+            width: '100%',
+            height: '100%',
+            touchAction: isInteractiveInk ? 'none' : 'auto',
+          }}
+          className={`absolute inset-0 z-[4] ${isInteractiveInk ? 'pointer-events-auto' : 'pointer-events-none'} ${cursorClass}`}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finishPointer}
+          onPointerCancel={finishPointer}
+        />
+      )}
 
       {/* Text Note Annotations Overlay */}
       {textNotes.length > 0 && (
@@ -861,7 +883,7 @@ export const PdfPageSurface: React.FC<PdfPageSurfaceProps> = ({
             Retry page
           </button>
         </div>
-      ) : pageDocument && !renderedKey ? (
+      ) : pageDocument && !showsText && !renderedKey ? (
         <div className="absolute inset-0 bg-[#1a1a1a] flex flex-col items-center justify-center gap-3 z-[1]">
           <div aria-hidden="true" className="w-6 h-6 rounded-full border-2 border-border-strong border-t-hanko animate-spin" />
           <span className="text-xs text-ink-subtle tabular-nums">Loading page {pageNumber}…</span>

@@ -17,7 +17,7 @@ export type LibrarySort = 'recent' | 'title' | 'progress' | 'added';
 
 export type LibraryLayout = 'grid' | 'list';
 
-export type DocumentSourceType = 'pdf' | 'images';
+export type DocumentSourceType = 'pdf' | 'images' | 'text';
 
 export interface HomeworkPage {
   page: number;

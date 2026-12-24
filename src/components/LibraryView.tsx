@@ -236,7 +236,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept="application/pdf,.pdf,.cbz"
+        accept="application/pdf,.pdf,.cbz,.txt"
         multiple
         className="hidden"
         onChange={(e) => {
@@ -280,7 +280,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <div className="w-14 h-14 mx-auto mb-4 rounded-xl bg-hanko/10 text-hanko flex items-center justify-center">
               <Upload className="w-7 h-7" />
             </div>
-            <h2 className="text-xl font-semibold text-ink">Drop PDFs, CBZs or image folders</h2>
+            <h2 className="text-xl font-semibold text-ink">Drop PDFs, CBZs, text files or image folders</h2>
           </div>
         </div>
       )}
@@ -379,12 +379,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               type="button"
               onClick={triggerUpload}
               disabled={importing}
-              aria-label="Add PDF or CBZ"
-              title="Add PDF or CBZ"
+              aria-label="Add PDF, CBZ or text"
+              title="Add PDF, CBZ or text"
               className="h-9 px-2.5 sm:px-4 rounded-lg bg-hanko hover:bg-hanko-dark active:scale-[0.99] text-[#0a0a0a] text-sm font-semibold inline-flex items-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-60"
             >
               <Plus className="w-4 h-4" />
-              <span className="hidden min-[480px]:inline">Add PDF or CBZ</span>
+              <span className="hidden min-[480px]:inline">Add PDF, CBZ or text</span>
             </button>
             <button
               type="button"
@@ -432,7 +432,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 Your Japanese study shelf is empty
               </h2>
               <p className="text-sm text-ink-muted max-w-sm mx-auto mb-7 leading-relaxed">
-                Add a PDF, a CBZ or a folder of images to start reading and taking notes.
+                Add a PDF, a CBZ, a text file or a folder of images to start reading and taking notes.
               </p>
               <div className="flex flex-wrap justify-center gap-2">
                 <button
@@ -442,7 +442,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-hanko hover:bg-hanko-dark text-[#0a0a0a] text-sm font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
                 >
                   <Upload className="w-4 h-4" />
-                  Choose PDF or CBZ files
+                  Choose PDF, CBZ or text files
                 </button>
                 <button
                   type="button"

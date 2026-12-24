@@ -3,6 +3,7 @@ import { readZip } from './zip';
 
 export type DocumentImport =
   | { type: 'pdf'; name: string; file: File }
+  | { type: 'text'; name: string; file: File }
   | { type: 'images'; name: string; getFiles: () => ImageFile[] | Promise<ImageFile[]> };
 
 async function readCbz(file: File): Promise<ImageFile[]> {
@@ -13,11 +14,12 @@ async function readCbz(file: File): Promise<ImageFile[]> {
   }
 }
 
-/** PDF and CBZ files. Others are left out. */
+/** PDF, CBZ and text files. Others are left out. */
 export function fileImports(files: Iterable<File>): DocumentImport[] {
   return Array.from(files).flatMap((file): DocumentImport[] => {
     if (/\.cbz$/i.test(file.name)) return [{ type: 'images', name: file.name, getFiles: () => readCbz(file) }];
     if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return [{ type: 'pdf', name: file.name, file }];
+    if (/\.txt$/i.test(file.name)) return [{ type: 'text', name: file.name, file }];
     return [];
   });
 }

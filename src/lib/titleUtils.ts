@@ -19,7 +19,7 @@ const GENERIC_TITLES = new Set([
  * Turns a filename like "genki_1-3rd_edition_workbook.pdf" or folder name like "yotsuba_vol_01" into a readable title.
  */
 export function cleanFileNameToTitle(fileName: string): string {
-  const withoutExt = fileName.replace(/\.(pdf|cbz)$/i, '');
+  const withoutExt = fileName.replace(/\.(pdf|cbz|txt)$/i, '');
   const spaced = withoutExt
     .replace(/[_]+/g, ' ')
     .replace(/([a-z0-9])-(?=[a-zA-Z0-9])/g, '$1 ')

@@ -161,6 +161,65 @@ body,
   user-select: none;
 }
 
+/*
+ * A text file's page: real text, so a browser extension can add furigana to it. The numbers are
+ * textDocument.ts's, as parts of the page's width, so zooming never rebuilds the text.
+ */
+.text-page {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  contain: strict;
+  container-type: inline-size;
+  color: #1a1a1a;
+  color-scheme: light;
+  cursor: text;
+  user-select: text;
+  text-size-adjust: none;
+}
+
+.text-page > div {
+  padding: calc(46 / 612 * 100cqw);
+  font-size: calc(var(--fit, 1) * 16 / 612 * 100cqw);
+  line-height: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.text-page p {
+  min-height: 2em;
+}
+
+.text-page p:has(> .text-time) {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  align-items: baseline;
+}
+
+/* Left out of what is selected, so only the words are copied and looked up. */
+.text-page .text-time {
+  font-size: 0.7em;
+  font-variant-numeric: tabular-nums;
+  color: #6b6b6b;
+  user-select: none;
+}
+
+/* Furigana goes in the space there already is between the lines, so they stay under your ink. */
+.text-page :is(rt, rp) {
+  line-height: 1;
+  user-select: none !important;
+}
+
+.text-page ::selection {
+  background: rgba(250, 204, 21, 0.5);
+}
+
+.text-page.disabled {
+  pointer-events: none;
+  user-select: none;
+}
+
 /* Ink cursor hints */
 .cursor-pen {
   cursor: crosshair;

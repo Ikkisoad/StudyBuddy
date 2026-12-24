@@ -1,7 +1,7 @@
 {
   "name": "StudyBuddy",
   "short_name": "StudyBuddy",
-  "description": "Read, write on and look up words in your Japanese PDFs and manga.",
+  "description": "Read, write on and look up words in your Japanese PDFs, manga and texts.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

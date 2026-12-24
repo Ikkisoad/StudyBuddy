@@ -20,6 +20,21 @@ test('closing at once keeps the page you scrolled to', async (t) => {
   assert.equal((await page.stored('pdfs'))[0].lastPage, 4);
 });
 
+test('a jump made while the reader is still settling on its page is followed', async (t) => {
+  const page = await openApp(t);
+  await page.addPdf(12);
+  await page.openBook();
+  await page.click('Switch to continuous scroll');
+  await page.run(async () => {
+    while (document.querySelectorAll('[data-page-number]').length < 12) await new Promise(requestAnimationFrame);
+    // The reader has scrolled to its page by the next frames, and is not listening yet.
+    for (let frame = 0; frame < 2; frame += 1) await new Promise(requestAnimationFrame);
+    document.querySelector('[data-page-number="9"]').scrollIntoView();
+  });
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.equal(await page.run(() => document.querySelector('[aria-label="Current page number"]').value), '9');
+});
+
 test('continuous scroll of a long PDF stays small, and still tracks pages and ink', async (t) => {
   const page = await openApp(t);
   await page.addPdf(200);

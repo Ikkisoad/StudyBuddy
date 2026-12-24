@@ -12,6 +12,11 @@ export interface ReadingDocument {
   numPages: number;
   pageAspects?: number[];
   getPage: (pageNumber: number) => Promise<ReadingPage>;
+  /**
+   * Puts a page's own text into an element with the class "text-page". Only a text file has it: its
+   * pages are shown as text, which browser extensions can read and change, and not as a picture.
+   */
+  placeText?: (pageNumber: number, container: HTMLElement) => void;
   destroy?: () => Promise<void>;
 }
 

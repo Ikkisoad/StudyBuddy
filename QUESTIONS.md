@@ -53,6 +53,11 @@ taken in. So save, then say so.
     API key with billing turned on, and sends the text to Google. I haven't checked the price.
   - Should it translate to Portuguese too? Now it is only between Japanese and English.
     - **Claude's choice (24 December 2026):** English only, as the dictionary's definitions are.
+- [N36](docs/roadmap-built.md#n36) (text files). Does your furigana extension work on your transcript?
+  - **Tags:** interface, to try
+  - Which extension is it? I tested with a stand-in, not with yours.
+  - A text opens in continuous scroll with **Read / Copy** on, where other books open one page at a
+    time with the pen. Is that right for you?
 
 **Tier E**
 - [N26](docs/roadmap-built.md#n26) (phone app). It is built and needs a place online. I recommend a

@@ -558,6 +558,32 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
       key and payment. Only English and Japanese for now. A selection longer than 60 characters
       is put in the box to translate, and Renshuu isn't asked about it.
 
+### <a id="n36"></a>N36. Text files, with your furigana extension
+
+- N36. **Text files, with your furigana extension (M).** Added 24 December 2026, from you in chat:
+  "Allow study buddy to load a .txt file with japanese for me to study and be able to use my furigana
+  extension on the text, example attached". The example is a transcript: a time and a line, 360 times.
+  - **Done when:** a Japanese .txt opens as a book, and furigana added by an extension shows in it.
+  - ✅ **Built (24 December 2026, by Opus 5.6).** Add a .txt with **Add PDF, CBZ or text**, or drop it
+    on the library. Its pages are real text, not a picture, so an extension can reach and change it.
+    - Furigana goes in space kept between the lines, so no line moves and ink stays where it was. If
+      it makes a page too long, that page's letters get a little smaller and nothing is cut off.
+    - It opens in continuous scroll with **Read / Copy** on, so the whole text is there for an
+      extension at once. What it added stays while you scroll, zoom, turn pages or draw. Closing the
+      book drops it.
+    - Times such as `[00:01:35]` have their own column. They and the furigana are left out of what
+      you copy, look up or translate.
+    - Ink, notes, answers, bookmarks, homework, study time and the backup work as in other books. An
+      exported PNG shows the furigana.
+    - UTF-8, UTF-16 and Shift JIS files are read. Others, and empty ones, say why they weren't added.
+    - **Also fixed:** scrolling within the first moments of continuous scroll could leave the page
+      number, and your saved place, on the page before.
+    - **The numbers:** your example is 19 pages, with all 360 lines.
+    - **Tests:** 10 for text files, with a stand-in for the extension that turns kanji into furigana,
+      and 1 for the scrolling fix. **Not tried with a real furigana extension.**
+    - **Try by hand:** open your transcript and turn your extension on.
+    - **For you to decide:** whether a text should open this way, and which extension you use.
+
 ## E. Lower priority for now
 
 ### <a id="n11"></a>N11. Zoom and reading mode on phones and small tablets

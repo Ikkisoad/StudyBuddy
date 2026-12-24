@@ -28,6 +28,7 @@ import type { DocumentImport } from './lib/documentImport';
 import { createId } from './lib/format';
 import type { HomeworkChange, HomeworkReaction } from './lib/homework';
 import { prepareImagePages } from './lib/imageDocument';
+import { prepareText } from './lib/textDocument';
 import { readReaderZoom, storeReaderZoom, type ReaderZoom } from './lib/readerZoom';
 import { loadRenshuuKey, storeRenshuuKey } from './lib/renshuuKey';
 import { addToStudyTime, formatStudyDuration, studyDay } from './lib/studyTime';
@@ -133,7 +134,7 @@ export const App: React.FC = () => {
     async (imports: DocumentImport[]) => {
       if (importInProgress.current) return;
       if (imports.length === 0) {
-        showToast('Choose a PDF, a CBZ or a folder of PNG, JPEG or WebP pages.');
+        showToast('Choose a PDF, a CBZ, a text file (.txt) or a folder of PNG, JPEG or WebP pages.');
         return;
       }
 
@@ -156,7 +157,9 @@ export const App: React.FC = () => {
             const { data, skipped, ...info } = item.type === 'pdf'
               // PDF.js is most of the app's size, so it loads with the first PDF.
               ? { ...await import('./lib/pdf').then((pdf) => pdf.extractPdfImportInfo(item.file)), skipped: [] }
-              : await prepareImagePages(await item.getFiles(), item.name);
+              : item.type === 'text'
+                ? await prepareText(item.file)
+                : await prepareImagePages(await item.getFiles(), item.name);
             skippedPages.push(...skipped);
             const now = Date.now();
             const meta: PdfMeta = {
@@ -180,7 +183,7 @@ export const App: React.FC = () => {
             console.error(`Failed to import ${item.name}`, err);
             errorMessage = err instanceof DOMException && err.name === 'QuotaExceededError'
               ? 'Browser storage is full.'
-              : item.type === 'images' && err instanceof Error
+              : item.type !== 'pdf' && err instanceof Error
                 ? err.message
                 : `Could not import "${item.name}".`;
           }

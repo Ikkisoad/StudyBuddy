@@ -29,7 +29,7 @@ function isBook(value: unknown): value is BackupBook {
     isNumber(value.fileSize) && (value.pageCount === 0 || isPage(value.pageCount)) &&
     isPage(value.lastPage) && isOptional(value.maxPageReached, isPage) &&
     isNumber(value.addedAt) && isNumber(value.lastOpenedAt) &&
-    isOptional(value.sourceType, (type) => type === 'pdf' || type === 'images') &&
+    isOptional(value.sourceType, (type) => type === 'pdf' || type === 'images' || type === 'text') &&
     isOptional(value.tag, (tag) => typeof tag === 'string') &&
     isOptional(value.tabId, (tabId) => typeof tabId === 'string') &&
     isOptional(value.bookmarks, (pages) => isListOf(pages, isPage)) &&
