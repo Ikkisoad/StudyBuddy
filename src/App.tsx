@@ -18,6 +18,7 @@ import {
   saveTabs,
   saveUnsavedWork,
   updateHomework,
+  clearDoneHomework,
   updatePdfMeta,
   watchLibraryNotices,
   type LibraryNotice,
@@ -328,6 +329,19 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleClearDoneHomework = async () => {
+    try {
+      const changed = await clearDoneHomework();
+      const pages = new Map(changed.map((book) => [book.id, book.homeworkPages]));
+      setPdfs((previous) => previous.map((pdf) => pages.has(pdf.id) ? { ...pdf, homeworkPages: pages.get(pdf.id) } : pdf));
+      setHomeworkReaction(null);
+      return true;
+    } catch (error) {
+      console.error('Failed to clear done homework', error);
+      return false;
+    }
+  };
+
   const saveCurrentHomeworkPage = async (pdfId: string, page: number) => {
     const saved = await handleHomeworkChange(pdfId, { type: 'add', pages: [page] });
     showToast(saved ? `Page ${page} saved to homework.` : 'Could not save the page to homework.');
@@ -469,6 +483,7 @@ export const App: React.FC = () => {
           reaction={homeworkReaction}
           showGeovanna={!geovannaPreferences.hidden && !geovannaQuiet}
           onChange={handleHomeworkChange}
+          onClearDone={handleClearDoneHomework}
           onOpenPage={openHomeworkPage}
           onDismiss={() => setHomeworkOpen(false)}
         />

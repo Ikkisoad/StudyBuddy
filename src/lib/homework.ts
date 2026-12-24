@@ -28,6 +28,10 @@ export function parseHomeworkPages(expression: string, pageCount: number): numbe
   return [...pages].sort((a, b) => a - b);
 }
 
+export function unfinishedPages(pages: HomeworkPage[]): HomeworkPage[] {
+  return pages.filter((item) => !item.done);
+}
+
 export function changeHomeworkPages(
   previous: HomeworkPage[],
   change: HomeworkChange,

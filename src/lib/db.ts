@@ -1,6 +1,6 @@
 import type { Annotation, AnnotationPage, BookTab, PageAnnotationsRecord, PdfMeta, StudyBackup, StudyTimeRecord } from '../types';
 import { checkStudyBackup, findSameFile, mergeTabs } from './backup';
-import { changeHomeworkPages, type HomeworkChange } from './homework';
+import { changeHomeworkPages, unfinishedPages, type HomeworkChange } from './homework';
 import type { ImagePage } from './imageDocument';
 import { studyTimeKey } from './studyTime';
 import type { UnsavedWork } from './unsaved';
@@ -230,6 +230,21 @@ export async function updateHomework(pdfId: string, change: HomeworkChange) {
     return { homeworkPages: changeHomeworkPages(previous, change, existing.pageCount) };
   });
   return updated && { homeworkPages: updated.homeworkPages ?? [], newlyCompleted };
+}
+
+/** Takes the ticked pages off every book's homework, all or none. Returns the books it changed. */
+export async function clearDoneHomework(): Promise<PdfMeta[]> {
+  const db = await openDB();
+  const tx = db.transaction(STORE_PDFS, 'readwrite');
+  const done = txDone(tx);
+  const store = tx.objectStore(STORE_PDFS);
+  const books = await reqToPromise(store.getAll() as IDBRequest<PdfMeta[]>);
+  const changed = books
+    .filter((book) => book.homeworkPages?.some((item) => item.done))
+    .map((book) => ({ ...book, homeworkPages: unfinishedPages(book.homeworkPages ?? []) }));
+  for (const book of changed) store.put(book);
+  await done;
+  return changed;
 }
 
 export async function deletePdf(id: string): Promise<void> {

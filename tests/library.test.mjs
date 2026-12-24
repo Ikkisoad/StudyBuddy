@@ -22,6 +22,68 @@ test('ink, page and homework are still there after a reload', async (t) => {
   await page.until(() => !testTools.button('Clear page annotations').disabled);
 });
 
+test('done homework is cleared from every book, after asking once', async (t) => {
+  const page = await openApp(t);
+  await page.addPdf(3, 'first_book.pdf');
+  await page.addPdf(2, 'second_book.pdf');
+  await page.run(async () => {
+    const db = await import('/src/lib/db.ts');
+    for (const book of await db.listPdfs()) {
+      const first = book.fileName === 'first_book.pdf';
+      await db.updateHomework(book.id, { type: 'add', pages: first ? [1, 2, 3] : [1] });
+      await db.updateHomework(book.id, { type: 'set-done', page: 1, done: true });
+      if (first) await db.updateHomework(book.id, { type: 'set-done', page: 3, done: true });
+      // A restored book that waits for its file is cleared too.
+      else await db.updatePdfMeta(book.id, { needsFile: true });
+    }
+  });
+  await page.load();
+  const homework = () => page.run(async () => (await testTools.stored('pdfs'))
+    .sort((a, b) => a.fileName.localeCompare(b.fileName))
+    .map((book) => book.homeworkPages.map((item) => `${item.page}${item.done ? ' done' : ''}`)));
+  const before = [['1 done', '2', '3 done'], ['1 done']];
+  const focused = () => page.run(() => document.activeElement.getAttribute('aria-label') ?? document.activeElement.innerText);
+
+  await page.click('Homework');
+  await page.click('Clear done pages');
+  await page.until(() => document.querySelector('dialog').innerText.includes('Clear 3 done pages from the list?'));
+  assert.equal(await focused(), 'Keep');
+  await page.key('Enter');
+  await page.until(() => testTools.button('Clear done pages'));
+  assert.equal(await focused(), 'Clear done pages');
+  assert.deepEqual(await homework(), before);
+
+  // A write that fails part of the way through removes nothing.
+  await page.run(() => {
+    const put = IDBObjectStore.prototype.put;
+    let writes = 0;
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args);
+      if (++writes === 2) {
+        this.transaction.abort();
+        IDBObjectStore.prototype.put = put;
+      }
+      return request;
+    };
+  });
+  await page.click('Clear done pages');
+  await page.click('Clear');
+  await page.until(() => document.querySelector('[role="alert"]')?.innerText.includes('none were removed'));
+  assert.deepEqual(await homework(), before);
+
+  await page.click('Clear done pages');
+  await page.click('Clear');
+  await page.until(() => document.querySelector('dialog').innerText.includes('0 of 1 pages done'));
+  assert.equal(await focused(), 'Close homework');
+  assert.equal(await page.run(() => Boolean(testTools.button('Clear done pages'))), false);
+  assert.deepEqual(await homework(), [['2'], []]);
+
+  await page.load();
+  assert.deepEqual(await homework(), [['2'], []]);
+  await page.click('Homework');
+  assert.deepEqual(await page.run(() => [...document.querySelectorAll('dialog li')].map((item) => item.innerText.trim())), ['Page 2']);
+});
+
 test('image folder pages are in reading order', async (t) => {
   const page = await openApp(t);
   await page.run(async () => {

@@ -44,7 +44,6 @@ The queue at a glance, in its order.
 **Tier A**
 
 **Tier B**
-- N30 (S) - a button that clears done homework
 - N31 (S) - picking homework from the list stops the timer
 - N32 (S) - how long until Geovanna calls you back (after N31)
 
@@ -103,10 +102,7 @@ timer, storage and the backup, so it is in C. Translation (N34) is a new feature
 - N20. Reset a book's progress. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n20)).
 - N21. Credits. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n21)).
 - N27. Once a pen is used, a finger scrolls. ✅ Built 23 December 2026 ([notes](docs/roadmap-built.md#n27)).
-- <a id="n30"></a>N30. **Clear done homework (S).** Added 23 December 2026, from the dashboard: "Add a button
-  to clear all done homework from the homework list".
-  - One button in **Homework** takes every ticked page off the list. Unfinished pages stay.
-  - **Done when:** after pressing it, only unfinished pages are listed, also after a reload.
+- N30. Clear done homework. ✅ Built 23 December 2026 ([notes](docs/roadmap-built.md#n30)).
 - <a id="n31"></a>N31. **Picking homework stops the timer (S).** Added 23 December 2026, from the dashboard:
   "When selecting from the homework list, the timer should automatically stop".
   - Opening a page from the homework list, or **Open next**, pauses a running timer.

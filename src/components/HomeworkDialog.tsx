@@ -1,4 +1,5 @@
 import { type FormEvent, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ArrowRight, ClipboardList, Plus, X } from 'lucide-react';
 import { parseHomeworkPages, type HomeworkChange, type HomeworkReaction } from '../lib/homework';
 import type { PdfMeta } from '../types';
@@ -11,16 +12,20 @@ interface HomeworkDialogProps {
   reaction: HomeworkReaction | null;
   showGeovanna: boolean;
   onChange: (pdfId: string, change: HomeworkChange) => Promise<boolean>;
+  onClearDone: () => Promise<boolean>;
   onOpenPage: (pdfId: string, page: number) => Promise<boolean>;
   onDismiss: () => void;
 }
 
-export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovanna, onChange, onOpenPage, onDismiss }: HomeworkDialogProps) {
+export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovanna, onChange, onClearDone, onOpenPage, onDismiss }: HomeworkDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [selectedId, setSelectedId] = useState(activePdfId ?? '');
   const [expression, setExpression] = useState('');
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const clearRef = useRef<HTMLButtonElement>(null);
   const selectedPdf = pdfs.find((pdf) => pdf.id === selectedId) ?? pdfs[0];
   const nextPdf = groups.find((pdf) => pdf.homeworkPages?.some((item) => !item.done));
   const nextPage = nextPdf?.homeworkPages?.find((item) => !item.done);
@@ -39,6 +44,7 @@ export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovan
   const save = async (pdfId: string, change: HomeworkChange) => {
     setPending(true);
     setError('');
+    setConfirmingClear(false);
     try {
       const saved = await onChange(pdfId, change);
       if (!saved) setError('Could not save the homework change. Try again.');
@@ -46,6 +52,24 @@ export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovan
     } finally {
       setPending(false);
     }
+  };
+
+  // The focused button is leaving: render first, then give the focus to the one that stays.
+  const keepDone = () => {
+    flushSync(() => setConfirmingClear(false));
+    clearRef.current?.focus();
+  };
+
+  const clearDone = async () => {
+    setPending(true);
+    setError('');
+    const cleared = await onClearDone();
+    flushSync(() => {
+      setPending(false);
+      setConfirmingClear(false);
+      if (!cleared) setError('Could not clear the done pages, so none were removed. Try again.');
+    });
+    (cleared ? closeRef : clearRef).current?.focus();
   };
 
   const addPages = async (event: FormEvent<HTMLFormElement>) => {
@@ -104,7 +128,7 @@ export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovan
             Open next <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         )}
-        <button type="button" onClick={onDismiss} aria-label="Close homework" className="rounded-lg p-2 text-ink-muted hover:bg-washi hover:text-ink">
+        <button ref={closeRef} type="button" onClick={onDismiss} aria-label="Close homework" className="rounded-lg p-2 text-ink-muted hover:bg-washi hover:text-ink">
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
@@ -149,6 +173,40 @@ export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovan
         {groups.length === 0 && selectedPdf && (
           <p className="text-sm text-ink-muted">Add pages here or save the current page from the reader.</p>
         )}
+        {done > 0 && (confirmingClear ? (
+          <div role="group" aria-labelledby="clear-done-question" className="flex flex-wrap items-center justify-end gap-2 text-xs">
+            <p id="clear-done-question" className="mr-auto text-sm">
+              Clear {done} done {done === 1 ? 'page' : 'pages'} from the list? This can’t be undone.
+            </p>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => void clearDone()}
+              className="h-8 rounded-lg bg-hanko px-2.5 font-semibold text-washi hover:bg-hanko-dark disabled:opacity-50"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              autoFocus
+              disabled={pending}
+              onClick={keepDone}
+              className="h-8 rounded-lg border border-border-strong px-2.5 font-medium text-ink hover:border-hanko disabled:opacity-50"
+            >
+              Keep
+            </button>
+          </div>
+        ) : (
+          <button
+            ref={clearRef}
+            type="button"
+            disabled={pending}
+            onClick={() => { setError(''); setConfirmingClear(true); }}
+            className="self-end rounded-lg border border-border-strong px-2.5 py-1.5 text-xs font-semibold text-ink hover:border-hanko disabled:opacity-50"
+          >
+            Clear done pages
+          </button>
+        ))}
         {groups.map((pdf) => (
           <section key={pdf.id} aria-label={pdf.title} className="min-w-0 overflow-hidden rounded-xl border border-border-warm">
             <h3 className="wrap-anywhere bg-washi px-3 py-2 text-sm font-semibold">{pdf.title}</h3>

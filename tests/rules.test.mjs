@@ -7,7 +7,7 @@ import { lookUpTerm, splitTerms } from '../src/lib/dictionaryLookup.ts';
 import { parseDefinitions } from '../src/lib/renshuu.ts';
 import { lookupText } from '../src/lib/selection.ts';
 import { getProgressPercent, getStudyStatus } from '../src/lib/format.ts';
-import { changeHomeworkPages, parseHomeworkPages } from '../src/lib/homework.ts';
+import { changeHomeworkPages, parseHomeworkPages, unfinishedPages } from '../src/lib/homework.ts';
 import { hitTestStroke } from '../src/lib/ink.ts';
 import { formatStudyTime, pauseStudySession, startStudySession, studyElapsed, updateStudyFocus } from '../src/lib/studySession.ts';
 import { cleanFileNameToTitle, deriveProperTitle } from '../src/lib/titleUtils.ts';
@@ -15,6 +15,11 @@ import { cleanFileNameToTitle, deriveProperTitle } from '../src/lib/titleUtils.t
 test('homework pages are read from numbers and ranges', () => {
   assert.deepEqual(parseHomeworkPages('14, 3, 7–10, 8', 20), [3, 7, 8, 9, 10, 14]);
   for (const wrong of ['', '0', '21', '9-7', 'three', '3,,4']) assert.throws(() => parseHomeworkPages(wrong, 20), wrong);
+});
+
+test('clearing done homework leaves the unfinished pages', () => {
+  assert.deepEqual(unfinishedPages([{ page: 1, done: true }, { page: 2, done: false }, { page: 3, done: true }]), [{ page: 2, done: false }]);
+  assert.deepEqual(unfinishedPages([]), []);
 });
 
 test('homework changes keep what was done', () => {

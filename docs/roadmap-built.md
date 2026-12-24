@@ -339,6 +339,23 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
       while writing.
     - **For you to decide:** the question under [N7](../QUESTIONS.md).
 
+### <a id="n30"></a>N30. Clear done homework
+
+- N30. **Clear done homework (S).** Added 23 December 2026, from the dashboard: "Add a button
+  to clear all done homework from the homework list".
+  - One button in **Homework** takes every ticked page off the list. Unfinished pages stay.
+  - **Done when:** after pressing it, only unfinished pages are listed, also after a reload.
+  - ✅ **Built (23 December 2026, by Sonnet 5.6).** **Homework** has a **Clear done pages** button
+    whenever something is ticked. It asks once, saying how many pages, with **Clear** and **Keep**.
+    Clear takes the ticked pages of every book off the list, also of books still waiting for their
+    file. Unfinished pages and the books themselves stay.
+    - Cleared pages are gone for good. Restoring a backup made before brings them back.
+    - If saving fails, nothing is removed and it says so.
+    - **Tests:** a new browser test with two books (Keep, a failed write, Clear, a reload) and one
+      for the rule.
+    - **Try by hand:** tick a page or two, press **Clear done pages**, then **Keep**, then **Clear**.
+    - **For you to decide:** nothing.
+
 ## C. Bigger improvements
 
 ### <a id="n18"></a>N18. Big PDFs open with less memory
