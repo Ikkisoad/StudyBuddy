@@ -111,7 +111,9 @@ test('selected words are tidied for the dictionary', () => {
   assert.equal(lookupText('コー\nヒー'), 'コーヒー');
   assert.equal(lookupText('study\n desk'), 'study desk');
   assert.equal(lookupText('  \n '), '');
-  assert.equal(lookupText('長'.repeat(61)), '');
+  // A passage is kept for translating; a whole page isn't.
+  assert.equal(lookupText('長'.repeat(61)), '長'.repeat(61));
+  assert.equal(lookupText('長'.repeat(1001)), '');
 });
 
 test('a search is split into its words', () => {

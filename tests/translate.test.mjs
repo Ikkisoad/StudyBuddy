@@ -205,3 +205,28 @@ test('without a Renshuu key, a selection from the PDF is still translated', asyn
   await page.key('Enter');
   assert.deepEqual(await page.run(() => [window.translator.created.length, window.calls]), [1, []]);
 });
+
+test('a long selection is offered for translating, and Renshuu is not asked about it', async (t) => {
+  const page = await openDictionary(t, { availability: 'available' });
+  await page.click('Close dictionary');
+  await page.key('v');
+  await page.until(async () => {
+    const span = document.querySelector('.pdf-text-layer span');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    return span?.isConnected;
+  });
+  const passage = 'これは長い文章です、'.repeat(12);
+  await page.run((text) => {
+    const span = document.querySelector('.pdf-text-layer span');
+    span.textContent = text;
+    getSelection().selectAllChildren(span);
+  }, passage);
+  await page.until(() => testTools.button('Look up selection in dictionary'));
+  await page.key('d');
+  await shows(page, 'Translate to English');
+  assert.equal(await page.run(() => document.querySelector('#reader-dictionary input').value), passage);
+  await press(page, 'Translate to English');
+  await shows(page, '[en] これは');
+  assert.deepEqual(await page.run(() => window.translator.translated), [passage]);
+  assert.deepEqual(await page.run(() => window.calls), []);
+});

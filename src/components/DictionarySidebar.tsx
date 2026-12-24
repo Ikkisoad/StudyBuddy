@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type 
 import { BookOpen, ChevronLeft, ChevronRight, LoaderCircle, Search, X } from 'lucide-react';
 import { isJapanese, lookUpTerm, MAX_TERMS, splitTerms, type TermResult } from '../lib/dictionaryLookup';
 import { searchRenshuuWords, type DictionaryWord } from '../lib/renshuu';
+import { MAX_LOOKUP_LENGTH } from '../lib/selection';
 import { TextTranslation } from './TextTranslation';
 
 export interface DictionaryLookup {
@@ -109,7 +110,16 @@ export function DictionarySidebar({ ref, apiKey, open, focusOnOpen, className, o
   useImperativeHandle(ref, () => ({
     lookUp(query) {
       setDraft(query);
-      void search(query);
+      if (query.length <= MAX_LOOKUP_LENGTH) {
+        void search(query);
+        return;
+      }
+      // A passage is for translating: asking Renshuu about its pieces would only spend the day's lookups.
+      request.current?.abort();
+      setResults([]);
+      setTermCount(0);
+      setDropped(false);
+      setLoading(false);
     },
   }));
 

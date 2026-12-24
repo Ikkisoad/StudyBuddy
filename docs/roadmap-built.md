@@ -545,7 +545,7 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
       English** (the first time needs the internet, for the pack). Then try the link.
     - **For you to decide:** Google's own results inside the panel would need your own Google Cloud
       key and payment. Only English and Japanese for now. A selection longer than 60 characters
-      still gets no **Look up** button, so a long sentence has to be typed or pasted into the box.
+      is put in the box to translate, and Renshuu isn't asked about it.
 
 ## E. Lower priority for now
 
