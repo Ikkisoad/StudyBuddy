@@ -32,12 +32,14 @@ taken in. So save, then say so.
   - **Tags:** mechanics
   - **Claude's choice (24 December 2026):** Yes, and you can now type that time, from 1 to 240
     minutes. Say if she should also ask for you at other times, and when.
+  - **Your answer (25 December 2026):** Keep Claude's choice.
 
 **Tier C**
 - [N33](docs/roadmap-built.md#n33) (homework times). **Clear done pages** drops their times with them.
   Should finished homework be kept somewhere, with how long it took?
   - **Tags:** mechanics
   - **Claude's choice (24 December 2026):** No history. Say if you want to look back at the times.
+  - **Your answer (25 December 2026):** Make a homework history tab
 
 **Tier D**
 - [N23](docs/roadmap-built.md#n23) (library tabs). A book is in one tab at a time. Is that right, or should it
@@ -46,13 +48,16 @@ taken in. So save, then say so.
   - **Claude's choice (22 December 2026):** One tab, as it is now: it fits your "a tab with only
     mangá, another with only study PDFs", and every book is also in **Library**. See whether you
     ever miss a book in a second tab.
+  - **Your answer (25 December 2026):** Keep Claude's choice.
 - [N34](docs/roadmap-built.md#n34) (translation). The button translates on your computer and the link
   opens Google Translate. Is that enough?
   - **Tags:** mechanics, from you
   - Do you want Google's own results inside the panel? That needs your own Google Cloud account and
     API key with billing turned on, and sends the text to Google. I haven't checked the price.
+    - **Your answer (25 December 2026):** Keep it as it is.
   - Should it translate to Portuguese too? Now it is only between Japanese and English.
     - **Claude's choice (24 December 2026):** English only, as the dictionary's definitions are.
+    - **Your answer (25 December 2026):** Keep Claude's choice.
 - [N36](docs/roadmap-built.md#n36) (text files). Does your furigana extension work on your transcript?
   - **Tags:** interface, to try
   - Which extension is it? I tested with a stand-in, not with yours.
