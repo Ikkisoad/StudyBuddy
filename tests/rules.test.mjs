@@ -8,7 +8,8 @@ import { parseDefinitions } from '../src/lib/renshuu.ts';
 import { lookupText } from '../src/lib/selection.ts';
 import { getProgressPercent, getStudyStatus } from '../src/lib/format.ts';
 import {
-  changeHomeworkPages, keepLongerTimes, parseHomeworkPages, timeHomeworkPage, totalHomeworkTime, unfinishedPages,
+  changeHomeworkPages, finishedPages, homeworkHistoryOf, joinHistory, keepFinished, keepLongerTimes, parseHomeworkPages,
+  timeHomeworkPage, totalHomeworkTime, unfinishedPages,
 } from '../src/lib/homework.ts';
 import { hitTestStroke } from '../src/lib/ink.ts';
 import { formatStudyTime, pauseStudySession, startStudySession, studyElapsed, updateStudyFocus } from '../src/lib/studySession.ts';
@@ -26,6 +27,7 @@ test('clearing done homework leaves the unfinished pages', () => {
 
 test('homework changes keep what was done', () => {
   const start = [{ page: 3, done: true }];
+  assert.deepEqual(changeHomeworkPages(start, { type: 'set-done', page: 3, done: true }, 10), start, 'no date is made up');
   assert.deepEqual(changeHomeworkPages(start, { type: 'add', pages: [3, 2, 99] }, 10), [{ page: 2, done: false }, { page: 3, done: true }]);
   assert.deepEqual(changeHomeworkPages(start, { type: 'set-done', page: 3, done: false }, 10), [{ page: 3, done: false }]);
   assert.deepEqual(changeHomeworkPages(start, { type: 'remove', page: 3 }, 10), []);
@@ -44,8 +46,9 @@ test('only an unticked homework page collects time', () => {
 
 test('a homework time survives ticking, unticking and adding pages, and goes with its page', () => {
   const start = [{ page: 2, done: false, ms: 100 }];
-  const ticked = changeHomeworkPages(start, { type: 'set-done', page: 2, done: true }, 10);
-  assert.deepEqual(ticked, [{ page: 2, done: true, ms: 100 }]);
+  const ticked = changeHomeworkPages(start, { type: 'set-done', page: 2, done: true }, 10, 5000);
+  assert.deepEqual(ticked, [{ page: 2, done: true, ms: 100, doneAt: 5000 }]);
+  assert.deepEqual(changeHomeworkPages(ticked, { type: 'set-done', page: 2, done: true }, 10, 9000), ticked, 'the first day stays');
   const unticked = changeHomeworkPages(ticked, { type: 'set-done', page: 2, done: false }, 10);
   assert.equal(timeHomeworkPage(unticked, 2, 1)[0].ms, 101);
   assert.equal(changeHomeworkPages(start, { type: 'add', pages: [1, 2] }, 10)[1].ms, 100);
@@ -57,6 +60,39 @@ test('a restore keeps the longer time of each page, never the sum', () => {
   const here = [{ page: 1, done: false, ms: 500 }, { page: 2, done: false, ms: 200 }, { page: 3, done: false, ms: 7 }, { page: 9, done: false, ms: 9 }];
   assert.deepEqual(keepLongerTimes(restored, here),
     [{ page: 1, done: true, ms: 500 }, { page: 2, done: false, ms: 900 }, { page: 3, done: false, ms: 7 }, { page: 4, done: false }]);
+});
+
+test('only a ticked page that leaves the list joins the history', () => {
+  const pages = [{ page: 1, done: true, doneAt: 5, ms: 100 }, { page: 2, done: false, ms: 7 }, { page: 3, done: true }];
+  assert.deepEqual(finishedPages(pages), [{ page: 1, doneAt: 5, ms: 100 }, { page: 3 }]);
+  assert.deepEqual(keepFinished([{ page: 9, doneAt: 1 }], pages), [{ page: 9, doneAt: 1 }, { page: 1, doneAt: 5, ms: 100 }, { page: 3 }]);
+  assert.equal(keepFinished(undefined, [pages[1]]), undefined);
+});
+
+test('the history holds cleared and ticked pages, newest first, and unticking takes a page out', () => {
+  const book = {
+    id: 'a', title: 'Genki',
+    homeworkHistory: [{ page: 4 }, { page: 1, doneAt: 10 }],
+    homeworkPages: [{ page: 2, done: true, doneAt: 30, ms: 5 }, { page: 3, done: false }],
+  };
+  const other = { id: 'b', title: 'Tobira', homeworkHistory: [{ page: 8, doneAt: 20 }] };
+  const shown = () => homeworkHistoryOf([book, other, { id: 'c', title: 'New' }])
+    .map(({ title, page, doneAt }) => [title, page, doneAt]);
+  assert.deepEqual(shown(), [['Genki', 2, 30], ['Tobira', 8, 20], ['Genki', 1, 10], ['Genki', 4, undefined]]);
+  book.homeworkPages = changeHomeworkPages(book.homeworkPages, { type: 'set-done', page: 2, done: false }, 10);
+  assert.deepEqual(book.homeworkPages[0], { page: 2, done: false, ms: 5 });
+  assert.deepEqual(shown(), [['Tobira', 8, 20], ['Genki', 1, 10], ['Genki', 4, undefined]]);
+});
+
+test('a restore joins the histories without listing a finish twice', () => {
+  // The list after the restore, and what the library and the backup each know as finished.
+  const list = [{ page: 1, done: true, doneAt: 10, ms: 50 }, { page: 2, done: false }, { page: 3, done: true }];
+  const here = [{ page: 1, doneAt: 10, ms: 80 }, { page: 2, doneAt: 20, ms: 5 }, { page: 5, doneAt: 40 }, { page: 3 }];
+  const backup = [{ page: 2, doneAt: 20, ms: 9 }, { page: 2, doneAt: 25 }, { page: 1, doneAt: 10, ms: 50 }, { page: 3 }, { page: 6, ms: 1 }];
+  const joined = joinHistory(list, [...here, ...backup]);
+  assert.deepEqual(joined.homeworkPages, [{ page: 1, done: true, doneAt: 10, ms: 80 }, { page: 2, done: false }, { page: 3, done: true }]);
+  assert.deepEqual(joined.homeworkHistory, [{ page: 2, doneAt: 20, ms: 9 }, { page: 5, doneAt: 40 }, { page: 2, doneAt: 25 }, { page: 6, ms: 1 }]);
+  assert.deepEqual(joinHistory(joined.homeworkPages, joined.homeworkHistory), joined, 'restoring again changes nothing');
 });
 
 test('the study timer stops at the moment you left', () => {

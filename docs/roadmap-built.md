@@ -590,6 +590,33 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     - **Try by hand:** open your transcript and turn your extension on.
     - **For you to decide:** whether a text should open this way, and which extension you use.
 
+### <a id="n37"></a>N37. Homework history
+
+- N37. **Homework history (M).** Added 26 December 2026, from your answer to N33's question:
+  "Make a homework history tab".
+  - Finished homework is kept with the day it was finished and how long it took, also after
+    **Clear done pages**.
+  - **Done when:** a finished page is in the history after it is cleared, a reload and a restore.
+  - ✅ **Built (26 December 2026, by Sonnet 5.6).** **Homework** now has two tabs: **To do**, which is
+    what you had, and **History**. History lists every book's finished pages, newest first, with the
+    day, the book, the page and the time it took, and a total at the top.
+    - A page is in the history as soon as you tick it, and unticking takes it out. **Clear done
+      pages** and the X on a ticked page take it off the list but keep it in the history. Removing an
+      unfinished page keeps nothing.
+    - Pages you ticked before this show **date not known**. Pages you had already cleared are gone.
+    - The history belongs to its book: removing the book removes it, as it does its notes. Resetting
+      the progress keeps it.
+    - It is part of the backup. A restore joins what is here with what the backup has, listing the
+      same finish once with the longer of its times, so a restore never takes a finish away.
+      If you untick a page, tick it again and then restore a backup made before that, History
+      lists the page twice, once for each time it was ticked.
+    - **Tests:** five in a new file (ticking, removing, clearing and reloading; saving your place in
+      the reader; the keyboard between the tabs; restores over newer data, from an older backup, into
+      an empty library and from a damaged one; the backup checks) and three for the rules.
+    - **Try by hand:** tick a homework page, press **Clear done pages**, then open **History**.
+    - **For you to decide:** whether you want to delete single entries from the history. There is no
+      way to yet, short of removing the book.
+
 ## E. Lower priority for now
 
 ### <a id="n11"></a>N11. Zoom and reading mode on phones and small tablets

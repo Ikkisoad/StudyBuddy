@@ -1,10 +1,13 @@
 import { type FormEvent, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ArrowRight, ClipboardList, Plus, X } from 'lucide-react';
-import { parseHomeworkPages, totalHomeworkTime, type HomeworkChange, type HomeworkReaction } from '../lib/homework';
+import { homeworkHistoryOf, parseHomeworkPages, totalHomeworkTime, type HomeworkChange, type HomeworkReaction } from '../lib/homework';
 import { formatStudyDuration } from '../lib/studyTime';
 import type { PdfMeta } from '../types';
 import { GeovannaSprite } from './GeovannaSprite';
+import { HomeworkHistory } from './HomeworkHistory';
+
+const TABS = [{ id: 'todo', name: 'To do' }, { id: 'history', name: 'History' }] as const;
 
 interface HomeworkDialogProps {
   pdfs: PdfMeta[];
@@ -20,6 +23,7 @@ interface HomeworkDialogProps {
 
 export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovanna, onChange, onClearDone, onOpenPage, onDismiss }: HomeworkDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('todo');
   const [selectedId, setSelectedId] = useState(activePdfId ?? '');
   const [expression, setExpression] = useState('');
   const [error, setError] = useState('');
@@ -41,6 +45,12 @@ export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovan
     dialog.showModal();
     return () => dialog.close();
   }, []);
+
+  const showTab = (id: typeof tab) => {
+    setTab(id);
+    setConfirmingClear(false);
+    setError('');
+  };
 
   const save = async (pdfId: string, change: HomeworkChange) => {
     setPending(true);
@@ -105,7 +115,7 @@ export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovan
       aria-labelledby="homework-heading"
       onCancel={(event) => { event.preventDefault(); onDismiss(); }}
     >
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-border-warm bg-paper px-4 py-4 sm:px-6">
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-border-warm bg-paper px-4 pt-4 sm:px-6">
         <span className="relative grid w-7 shrink-0 place-items-center self-stretch text-hanko" aria-hidden="true">
           {reaction && showGeovanna ? (
             <span className="absolute top-1/2 left-1/2 size-14 -translate-1/2">
@@ -132,9 +142,58 @@ export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovan
         <button ref={closeRef} type="button" onClick={onDismiss} aria-label="Close homework" className="rounded-lg p-2 text-ink-muted hover:bg-washi hover:text-ink">
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
+        <div
+          role="tablist"
+          aria-label="Homework"
+          className="flex w-full gap-4"
+          onKeyDown={(event) => {
+            const index = TABS.findIndex(({ id }) => id === tab);
+            const next = {
+              ArrowLeft: (index + TABS.length - 1) % TABS.length, ArrowRight: (index + 1) % TABS.length, Home: 0, End: TABS.length - 1,
+            }[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            showTab(TABS[next].id);
+            event.currentTarget.querySelectorAll('button')[next].focus();
+          }}
+        >
+          {TABS.map(({ id, name }) => (
+            <button
+              key={id}
+              id={`homework-tab-${id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              aria-controls={`homework-panel-${id}`}
+              tabIndex={tab === id ? 0 : -1}
+              onClick={() => showTab(id)}
+              className={`h-9 border-b-2 px-1.5 text-sm font-medium transition-colors cursor-pointer ${
+                tab === id ? 'border-hanko text-hanko' : 'border-transparent text-ink-muted hover:text-ink'
+              }`}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="flex flex-col gap-5 p-4 sm:p-6">
+      <div
+        role="tabpanel"
+        id="homework-panel-history"
+        aria-labelledby="homework-tab-history"
+        hidden={tab !== 'history'}
+        className="p-4 sm:p-6"
+      >
+        {tab === 'history' && <HomeworkHistory entries={homeworkHistoryOf(pdfs)} />}
+      </div>
+
+      <div
+        role="tabpanel"
+        id="homework-panel-todo"
+        aria-labelledby="homework-tab-todo"
+        hidden={tab !== 'todo'}
+        className="flex flex-col gap-5 p-4 sm:p-6"
+      >
         {selectedPdf ? (
           <form onSubmit={(event) => void addPages(event)} className="grid gap-3 rounded-xl border border-border-warm bg-desk p-3">
             <label className="grid min-w-0 gap-1 text-xs font-medium text-ink-muted">
@@ -177,7 +236,7 @@ export function HomeworkDialog({ pdfs, groups, activePdfId, reaction, showGeovan
         {done > 0 && (confirmingClear ? (
           <div role="group" aria-labelledby="clear-done-question" className="flex flex-wrap items-center justify-end gap-2 text-xs">
             <p id="clear-done-question" className="mr-auto text-sm">
-              Clear {done} done {done === 1 ? 'page' : 'pages'} from the list? This can’t be undone.
+              Clear {done} done {done === 1 ? 'page' : 'pages'} from the list? {done === 1 ? 'It stays' : 'They stay'} in History.
             </p>
             <button
               type="button"

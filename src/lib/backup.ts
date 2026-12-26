@@ -10,6 +10,15 @@ function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+/** A time taken, or a moment since 1970. */
+function isAmount(value: unknown): boolean {
+  return isNumber(value) && value >= 0;
+}
+
+function isFinish(value: unknown): value is Record<string, unknown> {
+  return isRecord(value) && isPage(value.page) && isOptional(value.doneAt, isAmount) && isOptional(value.ms, isAmount);
+}
+
 function isPage(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= 1;
 }
@@ -34,9 +43,8 @@ function isBook(value: unknown): value is BackupBook {
     isOptional(value.tabId, (tabId) => typeof tabId === 'string') &&
     isOptional(value.bookmarks, (pages) => isListOf(pages, isPage)) &&
     isOptional(value.annotatedPages, (pages) => isListOf(pages, isPage)) &&
-    isOptional(value.homeworkPages, (items) => isListOf(items, (item) =>
-      isRecord(item) && isPage(item.page) && typeof item.done === 'boolean' &&
-      isOptional(item.ms, (ms) => isNumber(ms) && ms >= 0)));
+    isOptional(value.homeworkPages, (items) => isListOf(items, (item) => isFinish(item) && typeof item.done === 'boolean')) &&
+    isOptional(value.homeworkHistory, (items) => isListOf(items, isFinish));
 }
 
 function isAnnotation(value: unknown): value is Annotation {

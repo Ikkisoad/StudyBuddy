@@ -1,6 +1,9 @@
 import type { Annotation, AnnotationPage, BookTab, HomeworkPage, PageAnnotationsRecord, PdfMeta, StudyBackup, StudyTimeRecord } from '../types';
 import { checkStudyBackup, findSameFile, mergeTabs } from './backup';
-import { changeHomeworkPages, keepLongerTimes, timeHomeworkPage, unfinishedPages, type HomeworkChange } from './homework';
+import {
+  changeHomeworkPages, finishedPages, joinHistory, keepFinished, keepLongerTimes, timeHomeworkPage, unfinishedPages,
+  type HomeworkChange,
+} from './homework';
 import type { ImagePage } from './imageDocument';
 import { studyTimeKey } from './studyTime';
 import type { UnsavedWork } from './unsaved';
@@ -227,9 +230,14 @@ export async function updateHomework(pdfId: string, change: HomeworkChange) {
     const previous = existing.homeworkPages ?? [];
     newlyCompleted = change.type === 'set-done' && change.done &&
       previous.some((item) => item.page === change.page && !item.done);
-    return { homeworkPages: changeHomeworkPages(previous, change, existing.pageCount) };
+    const homeworkPages = changeHomeworkPages(previous, change, existing.pageCount);
+    if (change.type !== 'remove') return { homeworkPages };
+    const leaving = previous.filter((item) => item.page === change.page);
+    return { homeworkPages, homeworkHistory: keepFinished(existing.homeworkHistory, leaving) };
   });
-  return updated && { homeworkPages: updated.homeworkPages ?? [], newlyCompleted };
+  return updated && {
+    homeworkPages: updated.homeworkPages ?? [], homeworkHistory: updated.homeworkHistory, newlyCompleted,
+  };
 }
 
 /**
@@ -248,7 +256,7 @@ export async function saveHomeworkTime(pdfId: string, page: number, ms: number):
   return homeworkPages ?? undefined;
 }
 
-/** Takes the ticked pages off every book's homework, all or none. Returns the books it changed. */
+/** Moves the ticked pages off every book's homework into its history, all or none. Returns the books it changed. */
 export async function clearDoneHomework(): Promise<PdfMeta[]> {
   const db = await openDB();
   const tx = db.transaction(STORE_PDFS, 'readwrite');
@@ -257,7 +265,11 @@ export async function clearDoneHomework(): Promise<PdfMeta[]> {
   const books = await reqToPromise(store.getAll() as IDBRequest<PdfMeta[]>);
   const changed = books
     .filter((book) => book.homeworkPages?.some((item) => item.done))
-    .map((book) => ({ ...book, homeworkPages: unfinishedPages(book.homeworkPages ?? []) }));
+    .map((book) => ({
+      ...book,
+      homeworkPages: unfinishedPages(book.homeworkPages ?? []),
+      homeworkHistory: keepFinished(book.homeworkHistory, book.homeworkPages ?? []),
+    }));
   for (const book of changed) store.put(book);
   await done;
   return changed;
@@ -403,13 +415,18 @@ export async function importStudyBackup(file: unknown): Promise<RestoreResult> {
       const existing = library.get(incoming.id) ?? findSameFile(incoming, [...unclaimed.values()]);
       if (existing) unclaimed.delete(existing.id);
       const homework = incoming.homeworkPages?.filter(({ page }) => page <= incoming.pageCount);
+      const list = homework ? keepLongerTimes(homework, existing?.homeworkPages ?? []) : existing?.homeworkPages;
+      // Every finish from the library and from the backup, so a restore never loses one.
+      const { homeworkPages, homeworkHistory } = joinHistory(list ?? [], [existing, incoming].flatMap((book) =>
+        [...book?.homeworkHistory ?? [], ...finishedPages(book?.homeworkPages ?? [])]));
       restored.set(incoming.id, {
         ...(existing ?? { ...incoming, needsFile: true }),
         title: incoming.title,
         lastPage: incoming.lastPage,
         maxPageReached: incoming.maxPageReached ?? incoming.lastPage,
         bookmarks: incoming.bookmarks ?? existing?.bookmarks ?? [],
-        homeworkPages: homework ? keepLongerTimes(homework, existing?.homeworkPages ?? []) : existing?.homeworkPages,
+        homeworkPages: list && homeworkPages,
+        homeworkHistory: homeworkHistory.length ? homeworkHistory : undefined,
         tag: incoming.tag,
         tabId: backup.tabs ? tabIds.get(incoming.tabId ?? '') : existing?.tabId,
         lastOpenedAt: Math.max(existing?.lastOpenedAt ?? 0, incoming.lastOpenedAt),

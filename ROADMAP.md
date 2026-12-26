@@ -48,7 +48,6 @@ The queue at a glance, in its order.
 **Tier C**
 
 **Tier D**
-- N37 (M) - a history of finished homework
 
 **Tier E**
 
@@ -121,11 +120,7 @@ three answers keep what is there.
 - N25. Study time is kept. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n25)).
 - N34. Google Translate in the reader. ✅ Built 24 December 2026 ([notes](docs/roadmap-built.md#n34)).
 - N36. Text files, with your furigana extension. ✅ Built 24 December 2026 ([notes](docs/roadmap-built.md#n36)).
-- <a id="n37"></a>N37. **Homework history (M).** Added 26 December 2026, from your answer to N33's question:
-  "Make a homework history tab".
-  - Finished homework is kept with the day it was finished and how long it took, also after
-    **Clear done pages**.
-  - **Done when:** a finished page is in the history after it is cleared, a reload and a restore.
+- N37. Homework history. ✅ Built 26 December 2026 ([notes](docs/roadmap-built.md#n37)).
 
 #### E. Lower priority for now
 - N11. Zoom and reading mode on phones and small tablets. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n11)).

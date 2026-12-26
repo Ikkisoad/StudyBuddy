@@ -281,7 +281,7 @@ export const App: React.FC = () => {
 
   const handleMetaUpdated = useCallback((updated: PdfMeta) => {
     setPdfs((prev) => prev.map((p) => p.id === updated.id
-      ? { ...updated, homeworkPages: p.homeworkPages }
+      ? { ...updated, homeworkPages: p.homeworkPages, homeworkHistory: p.homeworkHistory }
       : p));
   }, []);
 
@@ -332,7 +332,8 @@ export const App: React.FC = () => {
       const result = await updateHomework(pdfId, change);
       if (!result) return null;
       let ms = 0;
-      setPdfs((previous) => previous.map((pdf) => pdf.id === pdfId ? { ...pdf, homeworkPages: result.homeworkPages } : pdf));
+      const { homeworkPages, homeworkHistory } = result;
+      setPdfs((previous) => previous.map((pdf) => pdf.id === pdfId ? { ...pdf, homeworkPages, homeworkHistory } : pdf));
       if (result.newlyCompleted && change.type === 'set-done') {
         ms = result.homeworkPages.find((item) => item.page === change.page)?.ms ?? 0;
         if (ms) showToast(`Page ${change.page} done in ${formatStudyDuration(ms)}.`);
@@ -361,8 +362,11 @@ export const App: React.FC = () => {
   const handleClearDoneHomework = async () => {
     try {
       const changed = await clearDoneHomework();
-      const pages = new Map(changed.map((book) => [book.id, book.homeworkPages]));
-      setPdfs((previous) => previous.map((pdf) => pages.has(pdf.id) ? { ...pdf, homeworkPages: pages.get(pdf.id) } : pdf));
+      const books = new Map(changed.map((book) => [book.id, book]));
+      setPdfs((previous) => previous.map((pdf) => {
+        const book = books.get(pdf.id);
+        return book ? { ...pdf, homeworkPages: book.homeworkPages, homeworkHistory: book.homeworkHistory } : pdf;
+      }));
       setHomeworkReaction(null);
       return true;
     } catch (error) {

@@ -22,7 +22,17 @@ export type DocumentSourceType = 'pdf' | 'images' | 'text';
 export interface HomeworkPage {
   page: number;
   done: boolean;
+  /** When it was ticked, in ms since 1970. Missing on pages ticked before this was kept. */
+  doneAt?: number;
   /** Study time spent on the page before it was ticked. Missing until the timer has counted some. */
+  ms?: number;
+}
+
+/** A finished page that has left the homework list, kept for the history. */
+export interface FinishedHomework {
+  page: number;
+  /** As on HomeworkPage */
+  doneAt?: number;
   ms?: number;
 }
 
@@ -44,6 +54,8 @@ export interface PdfMeta {
   /** Array of 1-indexed bookmarked page numbers */
   bookmarks: number[];
   homeworkPages?: HomeworkPage[];
+  /** Ticked pages that were cleared or removed from the list. Ticked pages still on it are not repeated here. */
+  homeworkHistory?: FinishedHomework[];
   /** Number of pages that currently have at least one annotation */
   annotatedPages: number[];
   /** The user's tab this book is in. Every book is also in the Library tab. */

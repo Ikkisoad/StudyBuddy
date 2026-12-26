@@ -26,13 +26,15 @@ async function studiedBook(page) {
   });
 }
 
-async function assertStudiedBook(page) {
+async function assertStudiedBook(page, backup) {
   const books = await page.stored('pdfs');
   assert.equal(books.length, 1);
   const [book] = books;
   assert.equal(book.title, '私の教科書');
   assert.deepEqual([book.lastPage, book.maxPageReached, book.bookmarks, book.annotatedPages], [3, 4, [2], [1, 2]]);
-  assert.deepEqual(book.homeworkPages, [{ page: 1, done: true }, { page: 2, done: false }]);
+  const [{ doneAt }] = backup.pdfs[0].homeworkPages;
+  assert.equal(typeof doneAt, 'number');
+  assert.deepEqual(book.homeworkPages, [{ page: 1, done: true, doneAt }, { page: 2, done: false }]);
   const pages = await page.stored('annotations');
   assert.deepEqual(pages.map(({ key, pdfId, annotations }) => [key, pdfId, annotations.length]).sort(),
     [[`${book.id}:1`, book.id, 2], [`${book.id}:answer:2`, book.id, 1]]);
@@ -47,7 +49,7 @@ test('a backup restores after the book was removed and added again', async (t) =
   await page.addPdf(5, 'renamed_since.pdf');
   await restoreFile(page, backup);
   await toast(page, 'Restored 1 book and 2 annotated pages.');
-  assert.equal((await assertStudiedBook(page)).needsFile, undefined);
+  assert.equal((await assertStudiedBook(page, backup)).needsFile, undefined);
   await page.openBook('私の教科書');
 });
 
@@ -56,7 +58,7 @@ test('in a new browser, a restored book waits for its file', async (t) => {
   const page = await openApp(t);
   await restoreFile(page, backup);
   await toast(page, '1 needs its file');
-  assert.equal((await assertStudiedBook(page)).needsFile, true);
+  assert.equal((await assertStudiedBook(page, backup)).needsFile, true);
   assert.match(await page.run(() => document.querySelector('article').innerText), /File needed/);
   await page.shot('file-needed');
 
@@ -67,7 +69,7 @@ test('in a new browser, a restored book waits for its file', async (t) => {
   const books = await page.stored('pdfs');
   assert.equal(books.length, 2, 'the file joins the book that was waiting');
   await page.run((id) => import('/src/lib/db.ts').then((db) => db.deletePdf(id)), books.find((book) => book.pageCount === 4).id);
-  assert.equal((await assertStudiedBook(page)).needsFile, undefined);
+  assert.equal((await assertStudiedBook(page, backup)).needsFile, undefined);
   await page.load();
   await page.openBook('私の教科書');
 });
