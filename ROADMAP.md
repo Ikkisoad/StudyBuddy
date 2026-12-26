@@ -48,6 +48,7 @@ The queue at a glance, in its order.
 **Tier C**
 
 **Tier D**
+- N37 (M) - a history of finished homework
 
 **Tier E**
 
@@ -75,6 +76,9 @@ timer, storage and the backup, so it is in C. Translation (N34) is a new feature
 
 **Added 24 December 2026:** N35, from your new rule that every loading screen has a looping
 animation. Later that day, from you in chat: N36, text files, a new feature, in D.
+
+**Added 26 December 2026, from your answers:** N37, a history of finished homework, in D. Your other
+three answers keep what is there.
 
 #### A. Top priority: performance, bugs and broken controls
 - N1. First automated tests. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n1)).
@@ -117,6 +121,11 @@ animation. Later that day, from you in chat: N36, text files, a new feature, in 
 - N25. Study time is kept. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n25)).
 - N34. Google Translate in the reader. ✅ Built 24 December 2026 ([notes](docs/roadmap-built.md#n34)).
 - N36. Text files, with your furigana extension. ✅ Built 24 December 2026 ([notes](docs/roadmap-built.md#n36)).
+- <a id="n37"></a>N37. **Homework history (M).** Added 26 December 2026, from your answer to N33's question:
+  "Make a homework history tab".
+  - Finished homework is kept with the day it was finished and how long it took, also after
+    **Clear done pages**.
+  - **Done when:** a finished page is in the history after it is cleared, a reload and a restore.
 
 #### E. Lower priority for now
 - N11. Zoom and reading mode on phones and small tablets. ✅ Built 21 December 2026 ([notes](docs/roadmap-built.md#n11)).

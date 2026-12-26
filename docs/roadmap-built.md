@@ -395,6 +395,8 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     - **Try by hand:** set 1, start the timer, switch to another window for over a minute and come
       back.
     - **For you to decide:** nothing.
+  - **Your answer (25 December 2026):** "Keep Claude's choice." She asks for you only after time
+    away, the time you set.
 
 ### <a id="n35"></a>N35. Every waiting screen has a turning wheel
 
@@ -456,6 +458,7 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     - **Try by hand:** put two pages in the homework, start the timer, work on one for a few minutes,
       turn to the other, then tick one and open **Homework**.
     - **For you to decide:** nothing.
+  - **Your answer (25 December 2026):** "Make a homework history tab". It is N37.
 
 ## D. New features (last)
 
@@ -493,6 +496,7 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     - **Tests:** adding, filling, renaming, moving and removing, arrow keys, a reload, and a restore
       into another library.
     - **For you to decide:** a book is in one tab at a time. Say if you want it in several.
+  - **Your answer (25 December 2026):** "Keep Claude's choice." A book is in one tab at a time.
 
 ### <a id="n24"></a>N24. CBZ manga files
 
@@ -557,6 +561,8 @@ roadmap's order. In the roadmap each leaves a one-line stub that links here.
     - **For you to decide:** Google's own results inside the panel would need your own Google Cloud
       key and payment. Only English and Japanese for now. A selection longer than 60 characters
       is put in the box to translate, and Renshuu isn't asked about it.
+  - **Your answer (25 December 2026):** Google's own results inside the panel: "Keep it as it is."
+    Portuguese: "Keep Claude's choice", English only.
 
 ### <a id="n36"></a>N36. Text files, with your furigana extension
 
