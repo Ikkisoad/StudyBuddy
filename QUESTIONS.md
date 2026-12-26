@@ -29,6 +29,13 @@ taken in. So save, then say so.
     doesn't. Say if ticking a page done should pause it too, or instead.
 
 **Tier D**
+- [N37](docs/roadmap-built.md#n37) (homework history). **History** is a tab in the **Homework** window.
+  Is that where you want it?
+  - **Tags:** interface
+  - **Claude's choice (26 December 2026):** In the Homework window, beside **To do**, so you can
+    reach it while reading. Say if you want it as a tab of the library, next to Renshuu.
+  - Removing a book removes its history, as it does its notes. Should the history stay?
+    - **Claude's choice (26 December 2026):** It goes with the book.
 - [N36](docs/roadmap-built.md#n36) (text files). Does your furigana extension work on your transcript?
   - **Tags:** interface, to try
   - Which extension is it? I tested with a stand-in, not with yours.
